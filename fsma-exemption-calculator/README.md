@@ -66,8 +66,7 @@ npx vercel        # preview deployment
 npx vercel --prod # production
 ```
 
-`vercel.json` keeps `sw.js` and `thresholds.json` uncacheable so updates reach
-users immediately, while icons get a short cache.
+`vercel.json` keeps `sw.js`, HTML/JS/CSS, and `thresholds.json` uncacheable (`must-revalidate`) so updates reach users immediately, applies strict HTTP security headers (CSP, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`), and caches fonts/icons efficiently.
 
 ## Annual threshold refresh (important)
 
@@ -98,14 +97,18 @@ What the updater guarantees:
 The in-app "FDA Threshold Date" comes from `last_updated` in `thresholds.json`
 and updates automatically.
 
-### Automated FDA check (GitHub Actions)
+### Automated Checks (GitHub Actions)
 
-A scheduled workflow (`.github/workflows/fsma-threshold-check.yml`) runs
-`python update_thresholds.py --dry-run` every Monday. If the FDA page shows
-figures that differ from `thresholds.json`, the job **fails with exit code 2**
-so you get an email/notification from GitHub. When that happens, follow the
-manual refresh steps above. You can also run the check anytime from the
-**Actions → FSMA Threshold Check → Run workflow** button.
+- **Weekly FDA Check (`.github/workflows/fsma-threshold-check.yml`)** runs `python update_thresholds.py --dry-run` every Monday. If the FDA page shows figures that differ from `thresholds.json`, the job **fails with exit code 2** so you get a GitHub notification.
+- **Test Suite CI (`.github/workflows/fsma-tests.yml`)** runs `node test_scenarios.js` and `node test_thresholds.js` on every push and pull request touching `fsma-exemption-calculator/`.
+
+### Annual Rollover Checklist (Spring)
+
+When rolling over to a new season (e.g., 2027), update:
+1. `thresholds.json` via `python update_thresholds.py` and `EXPECTED_*` in `test_thresholds.js`.
+2. `FALLBACK_THRESHOLDS` in `app.js` and season label (`2026 Season`) in `index.html`.
+3. Hardcoded dollar examples and screenshots in `user-guide/index.html`, `user-guide/walkthrough-print.html`, and `user-guide/FSMA-Calculator-Walkthrough.pdf`.
+4. Bump `CACHE_NAME` in `sw.js` so returning devices get the update prompt.
 
 > To add a future year, the FDA's "Average 3 Year Value" column drives the
 > `assessment_years` entry. The app shows only the newest assessment year; older

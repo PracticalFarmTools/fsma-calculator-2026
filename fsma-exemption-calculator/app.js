@@ -584,13 +584,18 @@ function updateYearsAndLimits() {
   if (helperNotProduce) helperNotProduce.innerText = yearData.produce_threshold.toLocaleString();
   if (helperNotFood) helperNotFood.innerText = yearData.total_food_threshold.toLocaleString();
 
-  // Keep the collapsed pre-flight summary bar synced with current thresholds
+  // Keep the collapsed pre-flight summary bar and band headers synced with current thresholds
   const summaryYear = document.getElementById('summary-year');
   const summaryProduce = document.getElementById('summary-produce-threshold');
   const summaryFood = document.getElementById('summary-food-threshold');
+  const salesRange = `${years[0]}–${years[2]}`;
+  const salesYearsTop = document.getElementById('criteria-sales-years-top');
+  const salesYearsFooter = document.getElementById('criteria-sales-years-footer');
   if (summaryYear) summaryYear.innerText = state.assessmentYear;
   if (summaryProduce) summaryProduce.innerText = yearData.produce_threshold.toLocaleString();
   if (summaryFood) summaryFood.innerText = yearData.total_food_threshold.toLocaleString();
+  if (salesYearsTop) salesYearsTop.innerText = salesRange;
+  if (salesYearsFooter) salesYearsFooter.innerText = salesRange;
 }// Helper to reset results when entries fail validation checks
 function resetResultsForValidation() {
   els.avgProduce.innerText = "--";
@@ -677,16 +682,17 @@ function calculateExemption() {
   }
 
   // Soft, non-blocking nudge (not a validation error): Qualified End-User Sales is a
-  // slice of Total Food Sales, not Produce Sales. Farmers occasionally base it on the
-  // produce figure by mistake, so hint when that looks likely — QEU sales entered with
-  // no produce sales on file for that year, or QEU sales exactly matching produce sales.
+  // slice of Total Food Sales, not Produce Sales. Farmers with diversified food sales
+  // occasionally base QEU on produce sales by mistake, so hint when QEU equals produce
+  // while total food is higher (or when QEU is entered with $0 produce).
   for (let i = 0; i < 3; i++) {
     const hintEl = document.getElementById(`qeu-hint-${i}`);
     if (!hintEl) continue;
     const lRaw = rawVal(els.localInputs[i]);
     const pVal = parseNum(els.produceInputs[i]);
+    const fVal = parseNum(els.foodInputs[i]);
     const lVal = parseNum(els.localInputs[i]);
-    const showHint = lRaw !== "" && lVal > 0 && (pVal === 0 || lVal === pVal);
+    const showHint = lRaw !== "" && lVal > 0 && (pVal === 0 || (lVal === pVal && fVal > pVal));
     hintEl.classList.toggle('hidden', !showHint);
   }
   
@@ -1215,7 +1221,7 @@ function openCriteriaSection(sectionId) {
   target.scrollIntoView({ behavior: prefersReduced ? 'auto' : 'smooth', block: 'center' });
   try { target.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
 
-  document.querySelectorAll('.helper-bullet.criteria-highlight').forEach((el) => {
+  document.querySelectorAll('.criteria-highlight').forEach((el) => {
     el.classList.remove('criteria-highlight');
   });
   target.classList.add('criteria-highlight');
@@ -1243,7 +1249,8 @@ function setupEventListeners() {
   
   els.farmState.addEventListener('change', (e) => {
     state.farmState = e.target.value;
-    state.stateManuallySet = true; // user's explicit choice wins over address auto-detection
+    // Explicit state selection wins over address auto-detection; clearing back to blank re-enables it
+    state.stateManuallySet = e.target.value !== "";
     calculateExemption();
   });
   
