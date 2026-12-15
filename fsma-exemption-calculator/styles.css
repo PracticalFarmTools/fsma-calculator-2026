@@ -1471,6 +1471,227 @@ select:focus-visible,
   padding-top: 1.25rem;
 }
 
+/* Pre-flight Criteria Card (full-width above Step 1–3 grid) */
+.preflight-card {
+  border: 1px solid var(--accent-sage);
+  border-left: 4px solid var(--primary-green);
+  margin-bottom: 1.75rem;
+}
+
+.preflight-trigger {
+  padding: 1.05rem 1.5rem;
+  gap: 1rem;
+  background-color: #fbfdfb;
+}
+
+.preflight-trigger:hover {
+  background-color: var(--bg-sage-light);
+}
+
+.preflight-trigger-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.preflight-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.preflight-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.18rem 0.55rem;
+  border-radius: 999px;
+  background-color: var(--primary-green);
+  color: #ffffff;
+  font-family: var(--font-title);
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+
+.preflight-heading {
+  font-family: var(--font-title);
+  font-size: 1.08rem;
+  font-weight: 700;
+  color: var(--primary-green);
+  line-height: 1.3;
+  margin: 0;
+}
+
+.preflight-summary {
+  font-family: var(--font-body);
+  font-size: 0.78rem;
+  font-weight: 400;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+.preflight-summary strong {
+  color: var(--primary-green-dark);
+  font-weight: 600;
+}
+
+.preflight-toggle-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.4rem 0.8rem;
+  border-radius: 999px;
+  background-color: var(--bg-sage-light);
+  border: 1px solid var(--border-color);
+  color: var(--primary-green);
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.preflight-intro {
+  font-size: 0.86rem;
+  color: var(--text-muted);
+  margin-bottom: 1.25rem;
+}
+
+.criteria-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.75rem;
+  align-items: start;
+}
+
+.criteria-col-heading {
+  font-family: var(--font-title);
+  font-size: 0.78rem !important;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--primary-green-light) !important;
+  margin-bottom: 0.85rem !important;
+  padding-bottom: 0.4rem !important;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.helper-bullet {
+  padding: 0.35rem 0.65rem;
+  border-radius: 0 6px 6px 0;
+  transition: background-color 0.35s ease, border-left-color 0.35s ease;
+}
+
+.helper-bullet.criteria-highlight {
+  background-color: var(--exempt-bg);
+  border-left: 3px solid var(--primary-green);
+}
+
+.preflight-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1.25rem;
+}
+
+.preflight-footer p {
+  flex: 1;
+}
+
+.preflight-cta-row {
+  flex-shrink: 0;
+}
+
+.preflight-done-btn {
+  width: auto;
+  padding: 0.7rem 1.25rem;
+  font-size: 0.86rem;
+  white-space: nowrap;
+}
+
+/* Subtle just-in-time quick-jump buttons in Step 2 & Step 3 */
+.criteria-jump-link {
+  display: inline-block;
+  margin-top: 0.3rem;
+  padding: 0.1rem 0;
+  background: none;
+  border: none;
+  font-family: var(--font-body);
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--primary-green-light);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.criteria-jump-link:hover {
+  color: var(--primary-green-dark);
+}
+
+.sales-key dt .criteria-jump-link {
+  margin-top: 0;
+  margin-left: 0.4rem;
+  font-size: 0.72rem;
+}
+
+.print-helper-text .criteria-jump-link {
+  margin-top: 0;
+  font-size: inherit;
+  color: inherit;
+}
+
+@media (max-width: 900px) {
+  .criteria-columns {
+    grid-template-columns: 1fr;
+    gap: 1.25rem;
+  }
+
+  .preflight-footer {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .preflight-done-btn {
+    width: 100%;
+  }
+}
+
+@media (max-width: 767px) {
+  .preflight-card {
+    margin-bottom: 1rem;
+  }
+
+  .preflight-trigger {
+    padding: 0.95rem 1.1rem;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.65rem;
+  }
+
+  .preflight-heading {
+    font-size: 0.98rem;
+  }
+
+  .preflight-toggle-right {
+    align-self: flex-start;
+  }
+
+  .collapse-content {
+    padding: 0 1.15rem 1.35rem 1.15rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .trigger-icon,
+  .helper-bullet {
+    transition: none;
+  }
+}
+
 .projection-form {
   padding-top: 1.25rem;
 }

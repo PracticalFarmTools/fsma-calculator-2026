@@ -230,6 +230,7 @@ function defaultState() {
     farmAddress: "",
     farmState: "",
     stateManuallySet: false,
+    criteriaDismissed: false,
     contactName: "",
     contactPhone: "",
     contactEmail: "",
@@ -370,6 +371,7 @@ async function init() {
   applyAssessmentYear();
   setupNetworkMonitoring();
   loadSavedState();
+  applyInitialCriteriaState();
   updateYearsAndLimits();
   calculateExemption();
   setupEventListeners();
@@ -446,6 +448,7 @@ function migrateState(parsed) {
     fresh.farmState = parsed.farmState;
   }
   if (typeof parsed.stateManuallySet === 'boolean') fresh.stateManuallySet = parsed.stateManuallySet;
+  if (typeof parsed.criteriaDismissed === 'boolean') fresh.criteriaDismissed = parsed.criteriaDismissed;
 
   const copyTriple = (src, dest) => {
     if (!Array.isArray(src)) return;
@@ -580,6 +583,14 @@ function updateYearsAndLimits() {
   const helperNotFood = document.getElementById('helper-not-food-threshold');
   if (helperNotProduce) helperNotProduce.innerText = yearData.produce_threshold.toLocaleString();
   if (helperNotFood) helperNotFood.innerText = yearData.total_food_threshold.toLocaleString();
+
+  // Keep the collapsed pre-flight summary bar synced with current thresholds
+  const summaryYear = document.getElementById('summary-year');
+  const summaryProduce = document.getElementById('summary-produce-threshold');
+  const summaryFood = document.getElementById('summary-food-threshold');
+  if (summaryYear) summaryYear.innerText = state.assessmentYear;
+  if (summaryProduce) summaryProduce.innerText = yearData.produce_threshold.toLocaleString();
+  if (summaryFood) summaryFood.innerText = yearData.total_food_threshold.toLocaleString();
 }// Helper to reset results when entries fail validation checks
 function resetResultsForValidation() {
   els.avgProduce.innerText = "--";
@@ -797,7 +808,7 @@ function calculateExemption() {
           <strong>⚠️ Required Action Items:</strong>
           <ul style="margin-left: 1.15rem; margin-top: 0.35rem; font-size: 0.78rem; display: flex; flex-direction: column; gap: 0.2rem; list-style-type: disc; line-height: 1.4;">
             <li>Your farm is covered by the Produce Safety Rule and must meet all applicable standards for growing, harvesting, packing, and holding covered produce.</li>
-            <li><strong>Crop-Level Check (21 CFR § 112.2):</strong> If you grow <em>only</em> FDA-listed rarely-consumed-raw produce (e.g., potatoes, sweet corn, dry beans) or produce receiving commercial kill-step processing, those crops may still be excluded — see Criteria below.</li>
+            <li><strong>Crop-Level Check (21 CFR § 112.2):</strong> If you grow <em>only</em> FDA-listed rarely-consumed-raw produce (e.g., potatoes, sweet corn, dry beans) or produce receiving commercial kill-step processing, those crops may still be excluded — <button type="button" class="criteria-jump-link" data-criteria-target="rule-crop-exclusions">review § 112.2 crop exclusions</button>.</li>
             <li>Complete a <a href="https://cals.cornell.edu/produce-safety-alliance/training/grower-training-course/upcoming-grower-trainings" target="_blank" rel="noopener" style="color: inherit;">PSA Grower Training course</a> — the FDA-recognized national training that satisfies the supervisor training requirement in 21 CFR § 112.22(c).</li>
             <li>Contact your state's produce safety program or cooperative extension office for on-farm compliance assistance and inspection guidance.</li>
             <li>Review the <a href="https://www.fda.gov/food/food-safety-modernization-act-fsma/fsma-final-rule-produce-safety" target="_blank" rel="noopener" style="color: inherit;">FDA FSMA Final Rule on Produce Safety</a> guidance for a full overview of your obligations.</li>
@@ -1145,7 +1156,73 @@ function clearSavedData() {
   if (warningEl) warningEl.classList.add('hidden');
 
   updateYearsAndLimits();
+  setCriteriaOpen(true, { persist: false });
   calculateExemption();
+}
+
+// Check whether the user already has any farm profile, sales, or projection data saved.
+function hasSavedUserData(s) {
+  if (!s) return false;
+  if (s.farmName || s.farmAddress || s.farmState || s.contactName || s.contactPhone || s.contactEmail) {
+    return true;
+  }
+  const hasAny = (arr) => Array.isArray(arr) && arr.some((v) => v !== '' && v !== null && v !== undefined);
+  if (s.sales && (hasAny(s.sales.produce) || hasAny(s.sales.food) || hasAny(s.sales.local))) {
+    return true;
+  }
+  if (s.projections && ['produce', 'food', 'local'].some((k) => s.projections[k] !== '' && s.projections[k] !== null && s.projections[k] !== undefined)) {
+    return true;
+  }
+  return false;
+}
+
+// Open or collapse the top Pre-Flight Criteria card, keeping ARIA and label synced.
+function setCriteriaOpen(isOpen, options) {
+  const trigger = document.getElementById('btn-toggle-criteria');
+  const content = document.getElementById('criteria-content');
+  const card = document.getElementById('criteria-card');
+  const toggleLabel = document.getElementById('criteria-toggle-label');
+  if (!trigger || !content || !card) return;
+
+  content.classList.toggle('hidden', !isOpen);
+  card.classList.toggle('expanded', isOpen);
+  trigger.setAttribute('aria-expanded', String(isOpen));
+  if (toggleLabel) toggleLabel.innerText = isOpen ? 'Hide Rules' : 'Show Rules';
+
+  if (options && options.persist) {
+    state.criteriaDismissed = !isOpen;
+    saveState();
+  }
+}
+
+// First-time visitors (no saved data yet) see the criteria expanded before entering
+// sales; returning visitors with saved data land on a slim collapsed bar.
+function applyInitialCriteriaState() {
+  const shouldOpen = !state.criteriaDismissed && !hasSavedUserData(state);
+  setCriteriaOpen(shouldOpen, { persist: false });
+}
+
+let highlightTimer = null;
+
+// Expand the Pre-Flight Criteria card, smoothly scroll to a specific rule block,
+// focus it for accessibility, and briefly highlight it.
+function openCriteriaSection(sectionId) {
+  setCriteriaOpen(true, { persist: false });
+  const target = document.getElementById(sectionId);
+  if (!target) return;
+
+  const prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  target.scrollIntoView({ behavior: prefersReduced ? 'auto' : 'smooth', block: 'center' });
+  try { target.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+
+  document.querySelectorAll('.helper-bullet.criteria-highlight').forEach((el) => {
+    el.classList.remove('criteria-highlight');
+  });
+  target.classList.add('criteria-highlight');
+  if (highlightTimer) clearTimeout(highlightTimer);
+  highlightTimer = setTimeout(() => {
+    target.classList.remove('criteria-highlight');
+  }, 1800);
 }
 
 // Start app
@@ -1203,14 +1280,43 @@ function setupEventListeners() {
       content.classList.toggle('hidden', !isHidden);
       card.classList.toggle('expanded', isHidden);
       trigger.setAttribute('aria-expanded', String(isHidden));
-      const icon = trigger.querySelector('.trigger-icon');
-      if (icon) icon.innerText = isHidden ? '▲' : '▼';
       if (isHidden && typeof onExpand === 'function') onExpand();
     });
   };
 
   wireCollapsible('btn-toggle-projection', 'projection-content', 'projection-planning-card', calculateProjection);
-  wireCollapsible('btn-toggle-criteria', 'criteria-content', 'criteria-card');
+
+  // Pre-flight Criteria card toggle (persists collapsed/expanded choice)
+  const btnToggleCriteria = document.getElementById('btn-toggle-criteria');
+  if (btnToggleCriteria) {
+    btnToggleCriteria.addEventListener('click', () => {
+      const content = document.getElementById('criteria-content');
+      const willOpen = content ? content.classList.contains('hidden') : false;
+      setCriteriaOpen(willOpen, { persist: true });
+    });
+  }
+
+  // "Got it — Jump to Step 1" button inside the Pre-Flight Criteria card
+  const btnCriteriaDone = document.getElementById('btn-criteria-done');
+  if (btnCriteriaDone) {
+    btnCriteriaDone.addEventListener('click', () => {
+      setCriteriaOpen(false, { persist: true });
+      const step1 = document.getElementById('step-1-card');
+      const prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (step1) step1.scrollIntoView({ behavior: prefersReduced ? 'auto' : 'smooth', block: 'start' });
+      if (els.farmName) {
+        try { els.farmName.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+      }
+    });
+  }
+
+  // Just-in-time quick-jump buttons in Step 2 & Step 3 (event delegation covers dynamic Step 3 links)
+  document.addEventListener('click', (e) => {
+    const jumpBtn = e.target.closest('.criteria-jump-link[data-criteria-target]');
+    if (!jumpBtn) return;
+    const targetId = jumpBtn.getAttribute('data-criteria-target');
+    if (targetId) openCriteriaSection(targetId);
+  });
   
   // Print preview trigger
   els.btnPrintPreview.addEventListener('click', openPreviewModal);

@@ -42,13 +42,99 @@
 
     <!-- Main Container -->
     <main id="main-content" class="app-main">
+
+      <!-- Pre-Flight Guide: FSMA Rules & Definitions (auto-expanded for first-time visitors, slim bar for returning users) -->
+      <section class="card collapsible-card helper-card preflight-card" id="criteria-card" aria-labelledby="criteria-heading">
+        <button class="collapse-trigger preflight-trigger" id="btn-toggle-criteria" type="button" aria-expanded="false" aria-controls="criteria-content">
+          <div class="preflight-trigger-main">
+            <div class="preflight-title-row">
+              <span class="preflight-badge">START HERE</span>
+              <h2 id="criteria-heading" class="preflight-heading">Before You Enter Sales: FSMA Exemption Rules &amp; What Counts</h2>
+            </div>
+            <p class="preflight-summary" id="criteria-summary-line">
+              <span id="summary-year">2026</span> FDA Limits: <strong>$<span id="summary-produce-threshold">—</span></strong> Produce · <strong>$<span id="summary-food-threshold">—</span></strong> Total Food · <strong>&gt; 50%</strong> Qualified End-Users · What counts &amp; § 112.2 exclusions
+            </p>
+          </div>
+          <span class="preflight-toggle-right">
+            <span class="preflight-toggle-label" id="criteria-toggle-label">Show Rules</span>
+            <span class="trigger-icon" aria-hidden="true">▼</span>
+          </span>
+        </button>
+
+        <div class="collapse-content hidden" id="criteria-content">
+          <p class="preflight-intro">Review these definitions before entering your figures in Step 2 so your 3-year averages and printed record match how FDA and state inspectors evaluate eligibility.</p>
+
+          <div class="criteria-columns">
+            <div class="criteria-col">
+              <h3 class="criteria-col-heading">Eligibility Tiers &amp; Crop Exclusions</h3>
+              <div class="helper-bullet" id="rule-fully-exempt" tabindex="-1">
+                <div class="bullet-title">Fully Exempt (Not Covered) — 21 CFR § 112.4(a)</div>
+                <p>A farm is not covered by the Produce Safety Rule if their average annual produce sales over the preceding 3 years is <strong>$<span id="helper-produce-threshold">—</span> or less</strong> (the FDA inflation-adjusted threshold for <span id="helper-year-produce">—</span>).</p>
+              </div>
+              <div class="helper-bullet" id="rule-qualified-exempt" tabindex="-1">
+                <div class="bullet-title">Partially Exempt (Qualified Exemption) — 21 CFR § 112.5</div>
+                <p>A farm qualifies for a Qualified Exemption if:
+                  <br>1. Average annual total food sales over the preceding 3 years is less than the inflation-adjusted threshold (<strong>$<span id="helper-food-threshold">—</span></strong> for <span id="helper-year-food">—</span>).
+                  <br>2. Sales to "qualified end-users" (consumers anywhere, or restaurants/retail food establishments in the same state, on the same Indian reservation, or within 275 miles) exceeds sales to all other buyers combined. <strong>This percentage is calculated against Total Food Sales, not Produce Sales.</strong>
+                </p>
+              </div>
+              <div class="helper-bullet" id="rule-not-exempt" tabindex="-1">
+                <div class="bullet-title">Not Exempt (Fully Covered) — 21 CFR Part 112</div>
+                <p>A farm is fully covered by the Produce Safety Rule when it qualifies for <strong>neither</strong> exemption above. This applies when average annual produce sales exceed <strong>$<span id="helper-not-produce-threshold">—</span></strong> <em>and</em> either:
+                  <br>1. Average annual total food sales are <strong>$<span id="helper-not-food-threshold">—</span> or more</strong>, <em>or</em>
+                  <br>2. Sales to qualified end-users do <strong>not</strong> exceed sales to all other buyers (i.e., 50% or less of food sales are direct/local).
+                  <br><br>Covered farms must comply with all applicable Produce Safety Rule standards — agricultural water, biological soil amendments, sprouts, domesticated &amp; wild animals, worker training &amp; health/hygiene, and equipment, tools &amp; buildings — and keep the required records. Operators should complete a PSA Grower Training course to understand their obligations.
+                </p>
+              </div>
+              <div class="helper-bullet" id="rule-crop-exclusions" tabindex="-1">
+                <div class="bullet-title">Produce Excluded by Crop Type or Processing — 21 CFR § 112.2</div>
+                <p>Even if a farm exceeds the sales thresholds above, certain produce is excluded from the Produce Safety Rule on a crop-by-crop basis:
+                  <br>• <strong>Rarely Consumed Raw (§ 112.2(a)(1)):</strong> Crops on FDA's exhaustive rarely-consumed-raw list (such as potatoes, sweet corn, winter squash, dry beans, asparagus, and pumpkins) are not covered — though their sales still count toward Gross Produce Sales when checking the $25,000 (inflation-adjusted) threshold.
+                  <br>• <strong>Commercial Processing (§ 112.2(b)):</strong> Produce destined for commercial processing with a validated kill-step (such as canning, pasteurized juice, wine/beer/spirits, or oil) is eligible for an exemption when disclosure and written-assurance requirements are met.
+                  <br>• <strong>Personal / On-Farm Consumption (§ 112.2(a)(2)):</strong> Produce grown solely for personal consumption or consumption on the farm is not covered.
+                </p>
+              </div>
+            </div>
+
+            <div class="criteria-col">
+              <h3 class="criteria-col-heading">Counting Buyers &amp; Sales Figures</h3>
+              <div class="helper-bullet" id="rule-qeu" tabindex="-1">
+                <div class="bullet-title">Is This Buyer a Qualified End User? — 21 CFR §§ 112.3 &amp; 1.227</div>
+                <p>
+                  • <strong>Direct-to-consumer sales</strong> (CSA, farmers' market, farmstand): always a QEU, no mileage limit — even a consumer in another state counts.
+                  <br>• <strong>Restaurants, cafes, cafeterias, caterers, care-facility kitchens</strong>: a QEU only if located in the same state (or on the same Indian reservation) as the farm, or within 275 miles of it.
+                  <br>• <strong>Retail establishments</strong>: a QEU only if in the same state (or on the same Indian reservation) as the farm or within 275 miles, <em>and</em> selling directly to consumers is their primary function — their sales to consumers must exceed their sales to everyone else combined. A business itself is never a "consumer."
+                  <br>• <strong>Another farm or farm-operated business</strong>: a QEU only if in the same state (or on the same Indian reservation) as the farm or within 275 miles, <em>and</em> that buyer's own primary function is direct-to-consumer sales (its own CSA, farm stand, or farmers' market) — not if it wholesales or distributes what it buys from you.
+                  <br>• <strong>Distributors</strong>: never a QEU, even if their own customers are retail stores. A business whose primary function is selling to other businesses (e.g., a distribution center supplying retail stores) does not qualify, regardless of who they resell to.
+                </p>
+              </div>
+              <div class="helper-bullet" id="rule-bookkeeping" tabindex="-1">
+                <div class="bullet-title">Exemption Recordkeeping &amp; Bookkeeping Guidelines</div>
+                <p>To verify compliance for an inspector using your farm records:
+                  <br>• <strong>Gross Produce Sales</strong>: All sales of raw, fresh agricultural produce (fruits, vegetables, herbs, sprouts, nuts), including produce bought for resale, wild-foraged produce, and produce rarely eaten raw (such as potatoes) that isn't itself covered by the rule. Do not include sales of non-produce products like livestock, poultry, dairy, grain, or hay.
+                  <br>• <strong>Total Food Sales</strong>: All sales of food products for human or animal consumption. This includes raw produce, processed food, meat, dairy, eggs, grain, livestock feed (such as hay/silage), and live animals sold for food. Subtract non-food items like timber, wool, ornamental plants, or flowers.
+                  <br>• <strong>Qualified End-User Sales</strong>: A slice of your <em>Total Food Sales</em> (not your Produce Sales) sold directly to the consumer (via CSA, farmers' markets, farmstands, online direct sales) or to local restaurants or retail food establishments located in the same state/territory or within 275 miles.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div class="helper-footer preflight-footer">
+            <p>💡 <strong>Recordkeeping Requirement:</strong> Farms claiming a Qualified Exemption MUST establish and keep a written record reflecting that an annual eligibility review was performed (21 CFR § 112.7(b)), reviewed, dated, and signed (or initialed) by a supervisor or responsible party (21 CFR § 112.161(b)). Supporting sales receipts must be dated and kept for as long as necessary to support the farm's status during the coverage year — typically 3–4 years for the oldest year in the 3-year average — and the annual review kept at least 2 years (21 CFR § 112.164). Records must be readily available for FDA inspection (21 CFR § 112.166); records stored offsite must be retrieved and made available onsite within 24 hours of request (21 CFR § 112.162(a)). Fully exempt (non-covered) farms are not subject to these Part 112 recordkeeping rules, but should still keep sales records as best practice to document their non-covered status.</p>
+            <div class="preflight-cta-row">
+              <button type="button" id="btn-criteria-done" class="btn btn-primary preflight-done-btn">Got it — Jump to Step 1 ↓</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <div class="grid-container">
         
         <!-- Left Side: Form Cards -->
         <section class="form-section">
           
           <!-- Card 1: Farm Information -->
-          <div class="card">
+          <div class="card" id="step-1-card">
             <div class="card-header">
               <span class="step-num">1</span>
               <h2>Farm Information</h2>
@@ -155,15 +241,15 @@
             <!-- Single guidance key (shown on mobile where the column headers are hidden) -->
             <dl class="sales-key">
               <div class="sales-key-item">
-                <dt>Gross Produce Sales</dt>
+                <dt>Gross Produce Sales <button type="button" class="criteria-jump-link" data-criteria-target="rule-bookkeeping">What counts?</button></dt>
                 <dd>Raw fruits, veggies, herbs, nuts, mushrooms. <strong>Exclude</strong> hay, meat, dairy, grains, processed foods.</dd>
               </div>
               <div class="sales-key-item">
-                <dt>Total Food Sales</dt>
+                <dt>Total Food Sales <button type="button" class="criteria-jump-link" data-criteria-target="rule-bookkeeping">What counts?</button></dt>
                 <dd>All human food + animal feed. <strong>Must include</strong> produce, meat, dairy, eggs, grains, hay, and live animals sold for food. <strong>Exclude</strong> wood, wool.</dd>
               </div>
               <div class="sales-key-item">
-                <dt>Qualified End-User Sales</dt>
+                <dt>Qualified End-User Sales <button type="button" class="criteria-jump-link" data-criteria-target="rule-qeu">Who counts as a QEU?</button></dt>
                 <dd>Sales directly to consumers (CSA, stand, market) or local stores/restaurants in-state or within 275 miles. <strong>This is a slice of your Total Food Sales — compare it to that column, not to Produce Sales.</strong></dd>
               </div>
             </dl>
@@ -175,14 +261,17 @@
                 <div class="sales-col-field">
                   Gross Produce Sales
                   <span class="col-subtext">Raw fruits, veggies, herbs, nuts, mushrooms. <strong>Exclude</strong> hay, meat, dairy, grains, processed foods.</span>
+                  <button type="button" class="criteria-jump-link" data-criteria-target="rule-bookkeeping">What counts?</button>
                 </div>
                 <div class="sales-col-field">
                   Total Food Sales
                   <span class="col-subtext">All human food + animal feed. <strong>Must include</strong> produce, meat, dairy, eggs, grains, hay, live animals sold for food. <strong>Exclude</strong> wood, wool.</span>
+                  <button type="button" class="criteria-jump-link" data-criteria-target="rule-bookkeeping">What counts?</button>
                 </div>
                 <div class="sales-col-field">
                   Qualified End-User Sales
                   <span class="col-subtext">Sales directly to consumers (CSA, stand, market) or local stores/restaurants in-state or &lt; 275 miles. <strong>A slice of Total Food Sales — not Produce Sales.</strong></span>
+                  <button type="button" class="criteria-jump-link" data-criteria-target="rule-qeu">Who counts as a QEU?</button>
                 </div>
               </div>
               
@@ -395,64 +484,6 @@
             
             <div class="walkthrough-links-box no-print">
               <a href="./user-guide/" class="btn btn-secondary btn-walkthrough">📖 View Walkthrough Guide</a>
-            </div>
-          </div>
-
-          <!-- Card 4: Rules & Citations Reference (collapsible) -->
-          <div class="card collapsible-card helper-card" id="criteria-card">
-            <button class="collapse-trigger" id="btn-toggle-criteria" type="button" aria-expanded="false">
-              <span class="trigger-title">Produce Safety Rule Exemption Criteria</span>
-              <span class="trigger-icon">▼</span>
-            </button>
-            <div class="collapse-content hidden" id="criteria-content">
-            <div class="helper-bullet">
-              <div class="bullet-title">Fully Exempt (Not Covered) — 21 CFR § 112.4(a)</div>
-              <p>A farm is not covered by the Produce Safety Rule if their average annual produce sales over the preceding 3 years is <strong>$<span id="helper-produce-threshold">—</span> or less</strong> (the FDA inflation-adjusted threshold for <span id="helper-year-produce">—</span>).</p>
-            </div>
-            <div class="helper-bullet">
-              <div class="bullet-title">Partially Exempt (Qualified Exemption) — 21 CFR § 112.5</div>
-              <p>A farm qualifies for a Qualified Exemption if:
-                <br>1. Average annual total food sales over the preceding 3 years is less than the inflation-adjusted threshold (<strong>$<span id="helper-food-threshold">—</span></strong> for <span id="helper-year-food">—</span>).
-                <br>2. Sales to "qualified end-users" (consumers anywhere, or restaurants/retail food establishments in the same state, on the same Indian reservation, or within 275 miles) exceeds sales to all other buyers combined. <strong>This percentage is calculated against Total Food Sales, not Produce Sales.</strong>
-              </p>
-            </div>
-            <div class="helper-bullet">
-              <div class="bullet-title">Is This Buyer a Qualified End User? — 21 CFR §§ 112.3 &amp; 1.227</div>
-              <p>
-                <br>• <strong>Direct-to-consumer sales</strong> (CSA, farmers' market, farmstand): always a QEU, no mileage limit — even a consumer in another state counts.
-                <br>• <strong>Restaurants, cafes, cafeterias, caterers, care-facility kitchens</strong>: a QEU only if located in the same state (or on the same Indian reservation) as the farm, or within 275 miles of it.
-                <br>• <strong>Retail establishments</strong>: a QEU only if in the same state (or on the same Indian reservation) as the farm or within 275 miles, <em>and</em> selling directly to consumers is their primary function — their sales to consumers must exceed their sales to everyone else combined. A business itself is never a "consumer."
-                <br>• <strong>Another farm or farm-operated business</strong>: a QEU only if in the same state (or on the same Indian reservation) as the farm or within 275 miles, <em>and</em> that buyer's own primary function is direct-to-consumer sales (its own CSA, farm stand, or farmers' market) — not if it wholesales or distributes what it buys from you.
-                <br>• <strong>Distributors</strong>: never a QEU, even if their own customers are retail stores. A business whose primary function is selling to other businesses (e.g., a distribution center supplying retail stores) does not qualify, regardless of who they resell to.
-              </p>
-            </div>
-            <div class="helper-bullet">
-              <div class="bullet-title">Not Exempt (Fully Covered) — 21 CFR Part 112</div>
-              <p>A farm is fully covered by the Produce Safety Rule when it qualifies for <strong>neither</strong> exemption above. This applies when average annual produce sales exceed <strong>$<span id="helper-not-produce-threshold">—</span></strong> <em>and</em> either:
-                <br>1. Average annual total food sales are <strong>$<span id="helper-not-food-threshold">—</span> or more</strong>, <em>or</em>
-                <br>2. Sales to qualified end-users do <strong>not</strong> exceed sales to all other buyers (i.e., 50% or less of food sales are direct/local).
-                <br><br>Covered farms must comply with all applicable Produce Safety Rule standards — agricultural water, biological soil amendments, sprouts, domesticated &amp; wild animals, worker training &amp; health/hygiene, and equipment, tools &amp; buildings — and keep the required records. Operators should complete a PSA Grower Training course to understand their obligations.
-              </p>
-            </div>
-            <div class="helper-bullet">
-              <div class="bullet-title">Produce Excluded by Crop Type or Processing — 21 CFR § 112.2</div>
-              <p>Even if a farm exceeds the sales thresholds above, certain produce is excluded from the Produce Safety Rule on a crop-by-crop basis:
-                <br>• <strong>Rarely Consumed Raw (§ 112.2(a)(1)):</strong> Crops on FDA's exhaustive rarely-consumed-raw list (such as potatoes, sweet corn, winter squash, dry beans, asparagus, and pumpkins) are not covered — though their sales still count toward Gross Produce Sales when checking the $25,000 (inflation-adjusted) threshold.
-                <br>• <strong>Commercial Processing (§ 112.2(b)):</strong> Produce destined for commercial processing with a validated kill-step (such as canning, pasteurized juice, wine/beer/spirits, or oil) is eligible for an exemption when disclosure and written-assurance requirements are met.
-                <br>• <strong>Personal / On-Farm Consumption (§ 112.2(a)(2)):</strong> Produce grown solely for personal consumption or consumption on the farm is not covered.
-              </p>
-            </div>
-            <div class="helper-bullet">
-              <div class="bullet-title">Exemption Recordkeeping & Bookkeeping Guidelines</div>
-              <p>To verify compliance for an inspector using your farm records:
-                <br>• <strong>Gross Produce Sales</strong>: All sales of raw, fresh agricultural produce (fruits, vegetables, herbs, sprouts, nuts), including produce bought for resale, wild-foraged produce, and produce rarely eaten raw (such as potatoes) that isn't itself covered by the rule. Do not include sales of non-produce products like livestock, poultry, dairy, grain, or hay.
-                <br>• <strong>Total Food Sales</strong>: All sales of food products for human or animal consumption. This includes raw produce, processed food, meat, dairy, eggs, grain, livestock feed (such as hay/silage), and live animals sold for food. Subtract non-food items like timber, wool, ornamental plants, or flowers.
-                <br>• <strong>Qualified End-User Sales</strong>: A slice of your <em>Total Food Sales</em> (not your Produce Sales) sold directly to the consumer (via CSA, farmers' markets, farmstands, online direct sales) or to local restaurants or retail food establishments located in the same state/territory or within 275 miles.
-              </p>
-            </div>
-            <div class="helper-footer">
-              <p>💡 <strong>Recordkeeping Requirement:</strong> Farms claiming a Qualified Exemption MUST establish and keep a written record reflecting that an annual eligibility review was performed (21 CFR § 112.7(b)), reviewed, dated, and signed (or initialed) by a supervisor or responsible party (21 CFR § 112.161(b)). Supporting sales receipts must be dated and kept for as long as necessary to support the farm's status during the coverage year — typically 3–4 years for the oldest year in the 3-year average — and the annual review kept at least 2 years (21 CFR § 112.164). Records must be readily available for FDA inspection (21 CFR § 112.166); records stored offsite must be retrieved and made available onsite within 24 hours of request (21 CFR § 112.162(a)). Fully exempt (non-covered) farms are not subject to these Part 112 recordkeeping rules, but should still keep sales records as best practice to document their non-covered status.</p>
-            </div>
             </div>
           </div>
         </section>

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fsma-calculator-v18';
+const CACHE_NAME = 'fsma-calculator-v19';
 const NETWORK_TIMEOUT_MS = 4000;
 
 const ASSETS = [
