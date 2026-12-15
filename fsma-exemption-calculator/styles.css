@@ -1482,6 +1482,11 @@ select:focus-visible,
   padding: 1.05rem 1.5rem;
   gap: 1rem;
   background-color: #fbfdfb;
+  border-radius: 10px;
+}
+
+#step-1-card {
+  scroll-margin-top: 7.25rem;
 }
 
 .preflight-trigger:hover {
@@ -1582,6 +1587,7 @@ select:focus-visible,
 .helper-bullet {
   padding: 0.35rem 0.65rem;
   border-radius: 0 6px 6px 0;
+  scroll-margin-top: 7.25rem;
   transition: background-color 0.35s ease, border-left-color 0.35s ease;
 }
 
