@@ -10,7 +10,14 @@
 // the rolling-average denominator; an explicit 0 means "in business, no sales"
 // and IS counted — mirroring exactly what a farmer types into the app.
 
-const { computeExemption } = require('./calc.js');
+const {
+  computeExemption,
+  formatAvgCurrency,
+  formatLocalPct,
+  formatWithCommas,
+  validateSalesRow,
+  detectStateFromAddress
+} = require('./calc.js');
 const thresholds = require('./thresholds.json');
 
 const scenarios = [
@@ -222,9 +229,9 @@ function runTest(scenario) {
   const pass = status === scenario.expectedStatus;
   console.log(`[\x1b[32m${pass ? 'PASS' : 'FAIL'}\x1b[0m] ${scenario.name}`);
   console.log(`      Years counted:   ${calc.activeYearsCount}`);
-  console.log(`      Average Produce: $${calc.exactAvgProduce.toFixed(2)} (Threshold: $${yearData.produce_threshold})`);
-  console.log(`      Average Food:    $${calc.exactAvgFood.toFixed(2)} (Threshold: $${yearData.total_food_threshold})`);
-  console.log(`      Average Local:   $${calc.exactAvgLocal.toFixed(2)} (${(calc.exactAvgFood > 0 ? (calc.exactAvgLocal / calc.exactAvgFood * 100) : 0).toFixed(1)}%)`);
+  console.log(`      Average Produce: $${calc.exactAvgProduce.toFixed(2)} (Display: ${calc.avgProduceDisplay} | Threshold: $${yearData.produce_threshold})`);
+  console.log(`      Average Food:    $${calc.exactAvgFood.toFixed(2)} (Display: ${calc.avgFoodDisplay} | Threshold: $${yearData.total_food_threshold})`);
+  console.log(`      Average Local:   $${calc.exactAvgLocal.toFixed(2)} (Display: ${calc.localPctDisplay}%)`);
   console.log(`      Calculated Status: ${status} | Expected: ${scenario.expectedStatus}\n`);
   return pass;
 }
@@ -236,10 +243,79 @@ scenarios.forEach(s => {
   if (!result) allPass = false;
 });
 
+// ---- Unit checks for boundary formatting, validation, commas, and state detection ----
+console.log("Running Boundary Display, Validation & Helper Checks...\n");
+
+function assertEqual(label, actual, expected) {
+  const pass = actual === expected;
+  if (!pass) allPass = false;
+  console.log(`[\x1b[${pass ? '32mPASS' : '31mFAIL'}\x1b[0m] ${label}${pass ? '' : ` — got ${JSON.stringify(actual)}, expected ${JSON.stringify(expected)}`}`);
+}
+
+function assertTruthy(label, cond, detail) {
+  const pass = Boolean(cond);
+  if (!pass) allPass = false;
+  console.log(`[\x1b[${pass ? '32mPASS' : '31mFAIL'}\x1b[0m] ${label}${pass ? '' : ` — ${detail || 'failed'}`}`);
+}
+
+const yr2026 = thresholds.assessment_years["2026"];
+
+// 1. Boundary currency formatting (must show cents when whole-dollar rounding ties threshold)
+const overByCents = computeExemption({
+  produce: [34324, 34324, 34325],
+  food: [50000, 50000, 50000],
+  local: [40000, 40000, 40000]
+}, yr2026);
+assertEqual("Boundary display: $34,324.33 produce classifies as qualified", overByCents.status, "qualified");
+assertEqual("Boundary display: $34,324.33 produce displays cents (not $34,324)", overByCents.avgProduceDisplay, "$34,324.33");
+
+const underFoodByCents = computeExemption({
+  produce: [100000, 100000, 100000],
+  food: [686475, 686476, 686476],
+  local: [500000, 500000, 500000]
+}, yr2026);
+assertEqual("Boundary display: $686,475.67 food classifies as qualified", underFoodByCents.status, "qualified");
+assertEqual("Boundary display: $686,475.67 food displays cents (not $686,476)", underFoodByCents.avgFoodDisplay, "$686,475.67");
+assertEqual("Boundary display: exact threshold stays whole dollar", formatAvgCurrency(34324, 34324), "$34,324");
+
+// 2. Boundary QEU percentage formatting (never print "50.0%" while strictly passing or failing)
+assertEqual("Boundary QEU%: 100,001 / 200,000 (50.0005%) displays >50.0", formatLocalPct(100001, 200000), ">50.0");
+assertEqual("Boundary QEU%: 99,999 / 200,000 (49.9995%) displays <50.0", formatLocalPct(99999, 200000), "<50.0");
+assertEqual("Boundary QEU%: exact 50% displays 50.0", formatLocalPct(100000, 200000), "50.0");
+assertEqual("Boundary QEU%: 60% displays 60.0", formatLocalPct(120000, 200000), "60.0");
+
+// 3. Row validation (partial-row blank produce, negatives, missing food, produce/local > food)
+assertEqual("Validation: all blank year is valid (not in business)", validateSalesRow("", "", "", 2023), null);
+assertEqual("Validation: all zeros year is valid", validateSalesRow("0", "0", "0", 2023), null);
+assertTruthy("Validation: blank produce with non-blank food is blocked (prevents false exempt)", validateSalesRow("", "50000", "40000", 2025));
+assertTruthy("Validation: blank produce with non-blank local is blocked", validateSalesRow("", "", "10000", 2025));
+assertTruthy("Validation: negative number is blocked", validateSalesRow("-5000", "10000", "5000", 2025));
+assertTruthy("Validation: bare minus sign is blocked", validateSalesRow("-", "10000", "5000", 2025));
+assertTruthy("Validation: produce > food is blocked", validateSalesRow("50000", "40000", "20000", 2025));
+assertTruthy("Validation: local > food is blocked", validateSalesRow("20000", "40000", "50000", 2025));
+assertTruthy("Validation: produce > 0 with blank food is blocked", validateSalesRow("20000", "", "", 2025));
+
+// 4. Number formatting (preserves leading minus and leading decimal)
+assertEqual("Format commas: 1234567 -> 1,234,567", formatWithCommas("1234567"), "1,234,567");
+assertEqual("Format commas: -5000 -> -5,000", formatWithCommas("-5000"), "-5,000");
+assertEqual("Format commas: bare minus stays -", formatWithCommas("-"), "-");
+assertEqual("Format commas: .5 -> 0.5", formatWithCommas(".5"), "0.5");
+assertEqual("Format commas: . -> 0.", formatWithCommas("."), "0.");
+
+// 5. Address state auto-detection (no false positives on street suffixes)
+const codes = { CT: 1, DC: 1, LA: 1, ME: 1, OR: 1, VT: 1 };
+assertEqual("State detect: '123 Maple Ct' must NOT match CT", detectStateFromAddress("123 Maple Ct", codes), null);
+assertEqual("State detect: '45 Oak La' must NOT match LA", detectStateFromAddress("45 Oak La", codes), null);
+assertEqual("State detect: '123 Main Rd, Anytown, ME 04000' -> ME", detectStateFromAddress("123 Main Rd, Anytown, ME 04000", codes), "ME");
+assertEqual("State detect: '123 Main Rd, Portland, OR' -> OR", detectStateFromAddress("123 Main Rd, Portland, OR", codes), "OR");
+assertEqual("State detect: '123 Main Rd Burlington VT 05401' -> VT", detectStateFromAddress("123 Main Rd Burlington VT 05401", codes), "VT");
+assertEqual("State detect: '1600 Penn Ave, District of Columbia' -> DC", detectStateFromAddress("1600 Penn Ave, District of Columbia", codes), "DC");
+
+console.log("");
 if (allPass) {
-  console.log("All farmer persona tests passed successfully!");
+  console.log("All farmer persona and helper tests passed successfully!");
   process.exit(0);
 } else {
-  console.log("Some farmer persona tests failed.");
+  console.log("Some tests failed.");
   process.exit(1);
 }

@@ -38,15 +38,9 @@ function rawVal(el) {
   return el ? String(el.value).replace(/,/g, '').trim() : '';
 }
 
-// Add thousands separators to a numeric-ish string, preserving a decimal part
+// Add thousands separators to a numeric-ish string (delegates to calc.js)
 function formatWithCommas(value) {
-  const cleaned = String(value).replace(/[^\d.]/g, '');
-  if (cleaned === '') return '';
-  const parts = cleaned.split('.');
-  let intPart = parts[0].replace(/^0+(?=\d)/, '');
-  if (intPart === '') intPart = '0';
-  intPart = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  return parts.length > 1 ? `${intPart}.${parts.slice(1).join('')}` : intPart;
+  return FSMACalc.formatWithCommas(value);
 }
 
 // Display a stored value (number or "") as a comma-formatted string
@@ -57,14 +51,21 @@ function formatStoredNumber(v) {
 // Reformat an input live while typing, keeping the caret in a sensible spot
 function formatLiveThousands(el) {
   const before = el.value;
-  const caret = el.selectionStart;
-  const digitsLeft = before.slice(0, caret).replace(/[^\d]/g, '').length;
+  const caret = el.selectionStart == null ? before.length : el.selectionStart;
+  const leftSlice = before.slice(0, caret);
+  let tokensLeft = leftSlice.replace(/[^\d.-]/g, '').length;
   const formatted = formatWithCommas(before);
   if (formatted === before) return;
+  // If a leading "." or "-." caused a "0" to be inserted before ".", keep the
+  // caret after "0." instead of jumping before "0".
+  const cleanedBefore = before.replace(/[^\d.]/g, '');
+  if (cleanedBefore.startsWith('.') && leftSlice.includes('.')) {
+    tokensLeft += 1;
+  }
   el.value = formatted;
   let pos = 0, seen = 0;
-  while (pos < formatted.length && seen < digitsLeft) {
-    if (/\d/.test(formatted[pos])) seen++;
+  while (pos < formatted.length && seen < tokensLeft) {
+    if (/[\d.-]/.test(formatted[pos])) seen++;
     pos++;
   }
   try { el.setSelectionRange(pos, pos); } catch (e) { /* non-text input */ }
@@ -73,12 +74,39 @@ function formatLiveThousands(el) {
 // Set true only when the user clicks Refresh on the update toast, so the first
 // install (clients.claim) never triggers an automatic page reload.
 let pendingUpdateReload = false;
+let swReady = false;
+
+function updateOfflineBadge() {
+  if (!els.offlineBadge) return;
+  els.offlineBadge.style.display = 'inline-flex';
+  if (!navigator.onLine) {
+    els.offlineBadge.innerText = '📡 Offline Mode';
+    els.offlineBadge.classList.add('offline-mode-active');
+  } else if (swReady) {
+    els.offlineBadge.innerText = '📡 Offline Ready';
+    els.offlineBadge.classList.remove('offline-mode-active');
+  } else {
+    els.offlineBadge.innerText = '🌐 Online';
+    els.offlineBadge.classList.remove('offline-mode-active');
+  }
+}
 
 // Register Service Worker for PWA Offline support, with a controlled update prompt
 if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.ready
+    .then(() => {
+      swReady = true;
+      updateOfflineBadge();
+    })
+    .catch(() => { /* ignore */ });
+
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('sw.js')
       .then((reg) => {
+        if (reg.active) {
+          swReady = true;
+          updateOfflineBadge();
+        }
         // A new version was already downloaded and is waiting to take over
         if (reg.waiting && navigator.serviceWorker.controller) {
           showUpdateToast(reg);
@@ -87,6 +115,10 @@ if ('serviceWorker' in navigator) {
           const newWorker = reg.installing;
           if (!newWorker) return;
           newWorker.addEventListener('statechange', () => {
+            if (newWorker.state === 'activated') {
+              swReady = true;
+              updateOfflineBadge();
+            }
             // Only prompt when this is an UPDATE (a controller already exists),
             // not on the very first install
             if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
@@ -95,10 +127,16 @@ if ('serviceWorker' in navigator) {
           });
         });
       })
-      .catch((err) => console.error('[Service Worker] Registration failed:', err));
+      .catch((err) => {
+        console.error('[Service Worker] Registration failed:', err);
+        swReady = false;
+        updateOfflineBadge();
+      });
 
     let reloading = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
+      swReady = true;
+      updateOfflineBadge();
       if (!pendingUpdateReload) return;
       if (reloading) return;
       reloading = true;
@@ -289,6 +327,8 @@ const els = {
   pLetterFarmName: document.getElementById('p-letter-farm-name'),
   pClaimStatement: document.getElementById('p-claim-statement'),
   pSigPrintedName: document.getElementById('p-sig-printed-name'),
+  pComplianceDeclaration: document.getElementById('p-compliance-declaration'),
+  pSupervisorReviewBlock: document.getElementById('p-supervisor-review-block'),
   
   // Letter Table cells
   pYearLabels: [
@@ -376,19 +416,9 @@ function applyAssessmentYear() {
 
 // Set up online/offline event listeners
 function setupNetworkMonitoring() {
-  const updateStatus = () => {
-    els.offlineBadge.style.display = 'inline-flex';
-    if (navigator.onLine) {
-      els.offlineBadge.innerText = '📡 Offline Ready';
-      els.offlineBadge.classList.remove('offline-mode-active');
-    } else {
-      els.offlineBadge.innerText = '📡 Offline Mode';
-      els.offlineBadge.classList.add('offline-mode-active');
-    }
-  };
-  window.addEventListener('online', updateStatus);
-  window.addEventListener('offline', updateStatus);
-  updateStatus();
+  window.addEventListener('online', updateOfflineBadge);
+  window.addEventListener('offline', updateOfflineBadge);
+  updateOfflineBadge();
 }
 
 // Normalize a stored sales figure: blank stays blank, valid numbers are coerced.
@@ -572,20 +602,37 @@ function resetResultsForValidation() {
 // the user has explicitly chosen from the dropdown.
 function autoDetectStateFromAddress() {
   if (state.stateManuallySet) return;
-  const addressVal = els.farmAddress.value || "";
-  let code = null;
-
-  if (/\b(DC|District of Columbia)\b/i.test(addressVal)) {
-    code = 'DC';
-  } else {
-    const stateMatch = addressVal.match(/\b([A-Z]{2})\b(?:\s+\d{5}(?:-\d{4})?)?\s*$/i);
-    if (stateMatch) code = stateMatch[1].toUpperCase();
-  }
-
+  const code = FSMACalc.detectStateFromAddress(els.farmAddress.value || "", JURISDICTIONS);
   if (code && JURISDICTIONS[code] && els.farmState.value !== code) {
     els.farmState.value = code;
     state.farmState = code;
   }
+}
+
+// Build a clear explanation for why a farm did not qualify under 21 CFR § 112.5,
+// reporting BOTH unmet requirements when applicable.
+function buildNotExemptReason(calc, yearData, isProjection) {
+  const failedFoodCap = calc.exactAvgFood >= yearData.total_food_threshold;
+  const failedLocalPct = !(calc.sumLocal > calc.sumFood * 0.5);
+  const foodLimit = `$${yearData.total_food_threshold.toLocaleString('en-US')}`;
+
+  if (isProjection) {
+    if (failedFoodCap && failedLocalPct) {
+      return `estimated rolling average total food sales (${calc.avgFoodDisplay}) would meet or exceed the ${foodLimit} limit, and estimated qualified end-user sales (${calc.localPctDisplay}%) would not exceed the required 50% majority.`;
+    }
+    if (failedFoodCap) {
+      return `estimated rolling average total food sales (${calc.avgFoodDisplay}) would meet or exceed the ${foodLimit} threshold.`;
+    }
+    return `estimated qualified end-user sales (${calc.localPctDisplay}%) would not exceed the required 50% majority.`;
+  }
+
+  if (failedFoodCap && failedLocalPct) {
+    return `your average total food sales (${calc.avgFoodDisplay}) meet or exceed the FDA inflation-adjusted limit of ${foodLimit}, and your qualified end-user sales (${calc.avgLocalDisplay}, ${calc.localPctDisplay}%) do not exceed the required 50% majority.`;
+  }
+  if (failedFoodCap) {
+    return `your average total food sales (${calc.avgFoodDisplay}) meet or exceed the FDA inflation-adjusted limit of ${foodLimit}.`;
+  }
+  return `your local sales to qualified end-users (${calc.avgLocalDisplay}) represent ${calc.localPctDisplay}% of your food sales, which does not exceed the required 50% majority.`;
 }
 
 // Main Exemption Calculation Logic
@@ -607,28 +654,44 @@ function calculateExemption() {
   const calc = FSMACalc.computeExemption(state.sales, yearData);
 
   if (!calc.hasInputs) {
+    const warningEl = document.getElementById('validation-warning');
+    if (warningEl) warningEl.classList.add('hidden');
+    for (let i = 0; i < 3; i++) {
+      const hintEl = document.getElementById(`qeu-hint-${i}`);
+      if (hintEl) hintEl.classList.add('hidden');
+    }
     resetResults();
+    calculateProjection();
     return;
   }
+
+  // Soft, non-blocking nudge (not a validation error): Qualified End-User Sales is a
+  // slice of Total Food Sales, not Produce Sales. Farmers occasionally base it on the
+  // produce figure by mistake, so hint when that looks likely — QEU sales entered with
+  // no produce sales on file for that year, or QEU sales exactly matching produce sales.
+  for (let i = 0; i < 3; i++) {
+    const hintEl = document.getElementById(`qeu-hint-${i}`);
+    if (!hintEl) continue;
+    const lRaw = rawVal(els.localInputs[i]);
+    const pVal = parseNum(els.produceInputs[i]);
+    const lVal = parseNum(els.localInputs[i]);
+    const showHint = lRaw !== "" && lVal > 0 && (pVal === 0 || lVal === pVal);
+    hintEl.classList.toggle('hidden', !showHint);
+  }
   
-  // Validation checks
+  // Validation checks (shared with calc.js so partial-row missing Produce,
+  // negative entries, and produce/local > food are caught consistently).
   let warningMsg = "";
   for (let i = 0; i < 3; i++) {
     const yr = yearData.years_used[i];
-    const pVal = parseNum(els.produceInputs[i]);
-    const fVal = parseNum(els.foodInputs[i]);
-    const lVal = parseNum(els.localInputs[i]);
-    
-    if (pVal < 0 || fVal < 0 || lVal < 0) {
-      warningMsg = `In ${yr}, sales values cannot be negative. Please enter $0 or greater.`;
-      break;
-    }
-    if (pVal > fVal) {
-      warningMsg = `In ${yr}, Produce Sales ($${pVal.toLocaleString()}) cannot be greater than Total Food Sales ($${fVal.toLocaleString()}).`;
-      break;
-    }
-    if (lVal > fVal) {
-      warningMsg = `In ${yr}, Local Food Sales ($${lVal.toLocaleString()}) cannot be greater than Total Food Sales ($${fVal.toLocaleString()}).`;
+    const rowErr = FSMACalc.validateSalesRow(
+      rawVal(els.produceInputs[i]),
+      rawVal(els.foodInputs[i]),
+      rawVal(els.localInputs[i]),
+      yr
+    );
+    if (rowErr) {
+      warningMsg = rowErr;
       break;
     }
   }
@@ -639,21 +702,21 @@ function calculateExemption() {
     warningMsgEl.innerText = warningMsg;
     warningEl.classList.remove('hidden');
     resetResultsForValidation();
+    calculateProjection();
     return;
   } else {
     warningEl.classList.add('hidden');
   }
 
   // Pull the rolling-average figures from the shared calculation (calc.js).
-  const exactAvgFood = calc.exactAvgFood;
-  const avgProduce = calc.avgProduce;
-  const avgFood = calc.avgFood;
-  const avgLocal = calc.avgLocal;
+  const avgProduceDisplay = calc.avgProduceDisplay;
+  const avgFoodDisplay = calc.avgFoodDisplay;
+  const avgLocalDisplay = calc.avgLocalDisplay;
   const localPct = calc.localPctDisplay;
   
   // Update averages displays
-  els.avgProduce.innerText = `$${avgProduce.toLocaleString()}`;
-  els.avgFood.innerText = `$${avgFood.toLocaleString()}`;
+  els.avgProduce.innerText = avgProduceDisplay;
+  els.avgFood.innerText = avgFoodDisplay;
   els.avgLocalPercent.innerText = `${localPct}%`;
   
   // Exemption Logic
@@ -671,8 +734,8 @@ function calculateExemption() {
     badgeText = `Fully Exempt (Produce Sales ≤ $${yearData.produce_threshold.toLocaleString()})`;
     badgeClass = "status-exempt";
     bannerClass = "exemption-banner status-exempt";
-    explanationText = `Your farm is not covered by the Produce Safety Rule because your rolling average produce sales ($${avgProduce.toLocaleString()}) do not exceed the FDA's inflation-adjusted limit of $${yearData.produce_threshold.toLocaleString()}. You do not need to comply with the general requirements of the Produce Safety Rule.`;
-    citationText = `<strong>Legal Citation: 21 CFR § 112.4(a)</strong> — A farm is not covered by the Produce Safety Rule if its average annual value of produce sold during the previous 3-year period does not exceed $25,000 (adjusted for inflation: $${yearData.produce_threshold.toLocaleString()} for the ${state.assessmentYear} claim year). <br><br><strong>Recordkeeping Best Practice:</strong> Although not covered by the rule, you should retain your yearly tax returns and crop sales records for at least 3 years to document and verify your exempt status during audits or inspections.`;
+    explanationText = `Your farm is not covered by the Produce Safety Rule because your rolling average produce sales (${avgProduceDisplay}) do not exceed the FDA's inflation-adjusted limit of $${yearData.produce_threshold.toLocaleString()}. You do not need to comply with the general requirements of the Produce Safety Rule.`;
+    citationText = `<strong>Legal Citation: 21 CFR § 112.4(a)</strong> — A farm is not covered by the Produce Safety Rule if its average annual value of produce sold during the previous 3-year period does not exceed $25,000 (adjusted for inflation: $${yearData.produce_threshold.toLocaleString()} for the ${state.assessmentYear} claim year). <br><br><strong>Recordkeeping Best Practice:</strong> Although not covered by the rule, you should retain your yearly tax returns and crop sales records for at least 3–4 years to document and verify your non-covered status during audits or inspections.`;
   }
   // Scenario 2: Qualified Exemption (Partially Exempt)
   // § 112.5: Average annual food sales are less than $500,000 (adjusted for inflation) AND the majority (>50%) is sold to qualified end-users.
@@ -681,8 +744,8 @@ function calculateExemption() {
     badgeText = "Partially Exempt (Qualified Local Farm)";
     badgeClass = "status-qualified";
     bannerClass = "exemption-banner status-qualified";
-    explanationText = `Your farm qualifies for a Qualified Exemption (partial exemption). Your average total food sales ($${avgFood.toLocaleString()}) are below the FDA inflation-adjusted limit of $${yearData.total_food_threshold.toLocaleString()}, and the majority of your food sales (${localPct}%) are sold directly to qualified end-users (local consumers, stores, or restaurants). You must comply with modified requirements under 21 CFR §§ 112.6 and 112.7.`;
-    citationText = `<strong>Legal Citation: 21 CFR § 112.5 & § 112.7</strong> — A farm is eligible for a Qualified Exemption if: (1) average annual food sales during the previous 3-year period were less than $500,000 (adjusted for inflation: $${yearData.total_food_threshold.toLocaleString()} for the ${state.assessmentYear} claim year), AND (2) average annual value of food sold directly to qualified end-users (local consumers/retailers) exceeded sales to all other buyers. A written record of this determination is required annually under 21 CFR § 112.7. <br><br><strong>Labeling & Point of Purchase (21 CFR § 112.6):</strong> You must prominently and conspicuously display the farm name and complete business address on your produce packaging label (if required) or at the point of purchase (e.g., on a sign, poster, placard, or document delivered with the food).`;
+    explanationText = `Your farm qualifies for a Qualified Exemption (partial exemption). Your average total food sales (${avgFoodDisplay}) are below the FDA inflation-adjusted limit of $${yearData.total_food_threshold.toLocaleString()}, and the majority of your food sales (${localPct}%) are sold directly to qualified end-users (local consumers, stores, or restaurants). You must comply with modified requirements under 21 CFR §§ 112.6 and 112.7.`;
+    citationText = `<strong>Legal Citation: 21 CFR §§ 112.5, 112.7 &amp; 112.161(b)</strong> — A farm is eligible for a Qualified Exemption if: (1) average annual food sales during the previous 3-year period were less than $500,000 (adjusted for inflation: $${yearData.total_food_threshold.toLocaleString()} for the ${state.assessmentYear} claim year), AND (2) average annual value of food sold directly to qualified end-users (local consumers/retailers) exceeded sales to all other buyers. A written record of this annual review and verification is required under 21 CFR § 112.7(b) and must be reviewed, dated, and signed (or initialed) by a supervisor or responsible party under 21 CFR § 112.161(b). <br><br><strong>Labeling &amp; Point of Purchase (21 CFR § 112.6):</strong> You must prominently and conspicuously display the farm name and complete business address on your produce packaging label (if a label is required) or at the point of purchase (e.g., on a sign, poster, placard, document delivered with the food, or an electronic notice for internet sales).`;
   }
   // Scenario 3: Not Exempt
   else {
@@ -691,15 +754,10 @@ function calculateExemption() {
     badgeClass = "status-not-exempt";
     bannerClass = "exemption-banner status-not-exempt";
     
-    let failureReason = "";
-    if (exactAvgFood >= yearData.total_food_threshold) {
-      failureReason = `your average food sales ($${avgFood.toLocaleString()}) meet or exceed the FDA inflation-adjusted limit of $${yearData.total_food_threshold.toLocaleString()}.`;
-    } else {
-      failureReason = `your local sales to qualified end-users ($${avgLocal.toLocaleString()}) represent only ${localPct}% of your food sales, which does not exceed the required 50% majority.`;
-    }
+    const failureReason = buildNotExemptReason(calc, yearData, false);
     
-    explanationText = `Your farm does not qualify for a Produce Safety Rule exemption because ${failureReason} You must comply with the full regulatory standards for covered farms.`;
-    citationText = `<strong>Legal Citation: 21 CFR Part 112</strong> — The farm does not meet the exclusion requirements of 21 CFR § 112.4(a) or the qualified exemption requirements of 21 CFR § 112.5. The farm is fully covered by the standards for growing, harvesting, packing, and holding produce for human consumption.`;
+    explanationText = `Your farm does not qualify for a Produce Safety Rule exemption because ${failureReason} You must comply with the full regulatory standards for covered farms (unless specific crops qualify for a crop-level exclusion under 21 CFR § 112.2).`;
+    citationText = `<strong>Legal Citation: 21 CFR Part 112</strong> — The farm does not meet the exclusion requirements of 21 CFR § 112.4(a) or the qualified exemption requirements of 21 CFR § 112.5. The farm is covered by the standards for growing, harvesting, packing, and holding covered produce for human consumption (note: individual crops rarely consumed raw under 21 CFR § 112.2(a)(1) or destined for commercial kill-step processing under § 112.2(b) may still be excluded).`;
   }
   
   // Update badge
@@ -719,10 +777,10 @@ function calculateExemption() {
         helperHintEl.innerHTML = `
           <strong>💡 Action Steps to Secure Qualified Exemption:</strong>
           <ol style="margin-left: 1.15rem; margin-top: 0.35rem; font-size: 0.78rem; display: flex; flex-direction: column; gap: 0.2rem; line-height: 1.4;">
-            <li>Click <strong>Print / Save Exemption Record</strong> below to generate your record.</li>
-            <li>Sign and date the printed annual written determination.</li>
-            <li>File it alongside your sales logs or farm records (retain for at least 3 years).</li>
-            <li><strong>Labeling Rule (21 CFR § 112.6):</strong> Ensure your farm name and physical address are prominently shown at your farmstand, market placard, invoices, or produce labels.</li>
+            <li>Click <strong>Print / Save Exemption Record</strong> below to generate your annual review record.</li>
+            <li>Sign and date the printed determination — and have a supervisor or responsible party review, sign/initial, and date it per <strong>21 CFR § 112.161(b)</strong>.</li>
+            <li>File it with your supporting 3-year sales logs. Under <strong>21 CFR § 112.164(a)(2)</strong>, keep supporting sales records as long as needed to prove your status during the coverage year (up to 3–4 years for the oldest year in your average) and keep this annual review for at least 2 years.</li>
+            <li><strong>Labeling Rule (21 CFR § 112.6):</strong> Prominently display your farm name and complete business address on produce labels (if required), at your farmstand/market placard, on invoices, or in an electronic notice for online sales.</li>
           </ol>
         `;
       } else if (status === "exempt") {
@@ -731,17 +789,18 @@ function calculateExemption() {
           <ol style="margin-left: 1.15rem; margin-top: 0.35rem; font-size: 0.78rem; display: flex; flex-direction: column; gap: 0.2rem; line-height: 1.4;">
             <li>Click <strong>Print / Save Exemption Record</strong> below to generate your record.</li>
             <li>Sign and date the printed declaration.</li>
-            <li>File this record with your supporting 3-year crop sales logs (retain for at least 3 years).</li>
+            <li>File this record with your supporting 3-year crop sales logs (best practice: retain for 3–4 years to document non-covered status).</li>
           </ol>
         `;
       } else {
         helperHintEl.innerHTML = `
           <strong>⚠️ Required Action Items:</strong>
           <ul style="margin-left: 1.15rem; margin-top: 0.35rem; font-size: 0.78rem; display: flex; flex-direction: column; gap: 0.2rem; list-style-type: disc; line-height: 1.4;">
-            <li>Your farm is fully covered by the Produce Safety Rule and must meet all applicable standards for growing, harvesting, packing, and holding produce.</li>
+            <li>Your farm is covered by the Produce Safety Rule and must meet all applicable standards for growing, harvesting, packing, and holding covered produce.</li>
+            <li><strong>Crop-Level Check (21 CFR § 112.2):</strong> If you grow <em>only</em> FDA-listed rarely-consumed-raw produce (e.g., potatoes, sweet corn, dry beans) or produce receiving commercial kill-step processing, those crops may still be excluded — see Criteria below.</li>
             <li>Complete a <a href="https://cals.cornell.edu/produce-safety-alliance/training/grower-training-course/upcoming-grower-trainings" target="_blank" rel="noopener" style="color: inherit;">PSA Grower Training course</a> — the FDA-recognized national training that satisfies the supervisor training requirement in 21 CFR § 112.22(c).</li>
             <li>Contact your state's produce safety program or cooperative extension office for on-farm compliance assistance and inspection guidance.</li>
-            <li>Review the <a href="https://www.fda.gov/food/food-safety-modernization-act-fsma/fsma-produce-safety-rule" target="_blank" rel="noopener" style="color: inherit;">FDA FSMA Produce Safety Rule</a> guidance for a full overview of your obligations.</li>
+            <li>Review the <a href="https://www.fda.gov/food/food-safety-modernization-act-fsma/fsma-final-rule-produce-safety" target="_blank" rel="noopener" style="color: inherit;">FDA FSMA Final Rule on Produce Safety</a> guidance for a full overview of your obligations.</li>
           </ul>
         `;
       }
@@ -778,16 +837,32 @@ function calculateExemption() {
   } else if (status === "qualified") {
     claimText = `This farm claims a QUALIFIED EXEMPTION from the full FSMA Produce Safety Rule under 21 CFR § 112.5 for the ${state.assessmentYear} coverage year.`;
   } else if (status === "not_exempt") {
-    claimText = `Based on the figures below, this farm is FULLY COVERED by the FSMA Produce Safety Rule (21 CFR Part 112) for the ${state.assessmentYear} coverage year.`;
+    claimText = `Based on the figures below, this farm is FULLY COVERED by the FSMA Produce Safety Rule (21 CFR Part 112) for the ${state.assessmentYear} coverage year (subject to any crop-specific exclusions under 21 CFR § 112.2).`;
   }
   if (els.pClaimStatement) els.pClaimStatement.innerText = claimText;
   if (els.pSigPrintedName) els.pSigPrintedName.innerText = els.contactName.value.trim() || "";
   
-  const selectedState = els.farmState.value || "ME";
-  const jur = jurisdictionFor(selectedState);
+  const jur = jurisdictionFor(els.farmState.value);
 
-  const pInspJurisdiction = document.getElementById('p-inspection-jurisdiction');
-  if (pInspJurisdiction) pInspJurisdiction.innerText = jur.inspection;
+  // The recordkeeping/inspection citations that are legally accurate differ by status:
+  // Part 112 (including Subpart O records rules and § 112.7's annual review) only binds
+  // covered farms and qualified-exempt farms — a fully exempt (de minimis) farm is outside
+  // Part 112 entirely, so it must not be told those sections apply to it "in accordance with."
+  let declarationHtml = "";
+  if (status === "exempt") {
+    declarationHtml = `I hereby certify that the gross sales figures detailed above are true, accurate, and correct representations of our farm's financial records to the best of my knowledge and belief. Because our average annual produce sales do not exceed the threshold in 21 CFR § 112.4(a), our farm is not a "covered farm" and the recordkeeping requirements of 21 CFR Part 112 do not apply to us. As best practice, we maintain supporting documentation (tax returns, invoices, sales ledger receipts) at our farm headquarters for at least 3–4 years to document this non-covered status, and will make these records available to FDA or ${jur.inspection} officials upon request to support this self-assessment.`;
+  } else if (status === "qualified") {
+    declarationHtml = `I hereby certify that the gross sales figures and distribution percentages detailed above are true, accurate, and correct representations of our farm's financial records to the best of my knowledge and belief. This record documents our farm's annual eligibility review and verification under 21 CFR § 112.7(b) and is subject to supervisor or responsible party review under 21 CFR § 112.161(b). Supporting documentation (dated sales receipts, invoices, tax or ledger records) is maintained at our farm headquarters and will be retained for as long as necessary to support our farm's status during the applicable calendar year (21 CFR § 112.164(a)(2)), and this annual review record will be kept for no less than 2 years past creation (21 CFR § 112.164(a)(1)). These records will be made readily available to FDA or ${jur.inspection} officials for inspection and copying upon request in accordance with 21 CFR § 112.166; any records stored offsite will be retrieved and made available onsite within 24 hours of request per 21 CFR § 112.162(a).`;
+  } else if (status === "not_exempt") {
+    declarationHtml = `I hereby certify that the gross sales figures and distribution percentages detailed above are true, accurate, and correct representations of our farm's financial records to the best of my knowledge and belief. As a covered farm under 21 CFR Part 112, supporting documentation and the records required under Subpart O are maintained at our farm headquarters and will be retained for at least 2 years past creation, in accordance with 21 CFR § 112.164(a)(1). These records will be made readily available to FDA or ${jur.inspection} officials for inspection and copying upon request in accordance with 21 CFR § 112.166; any records stored offsite will be retrieved and made available onsite within 24 hours of request per 21 CFR § 112.162(a).`;
+  }
+  if (els.pComplianceDeclaration) els.pComplianceDeclaration.innerText = declarationHtml;
+
+  // Show the § 112.161(b) Supervisor / Responsible Party Review block for
+  // Qualified Exemption annual reviews (§ 112.7(b)).
+  if (els.pSupervisorReviewBlock) {
+    els.pSupervisorReviewBlock.classList.toggle('hidden', status !== 'qualified');
+  }
 
   // Update document title dynamically in compliance printout
   let docTitle = "FSMA PRODUCE SAFETY RULE EXEMPTION RECORD";
@@ -809,22 +884,46 @@ function calculateExemption() {
   els.pBannerDesc.innerText = explanationText;
   els.pRegulatoryCitation.innerHTML = citationText;
   
-  // Populate print ledger rows
+  // Populate print ledger rows. A fully-blank year means the farm was not yet
+  // in business; print an em dash instead of $0 so the ledger visibly matches
+  // the average (which excludes those years) when an inspector checks the math.
+  let blankYearCount = 0;
   for (let i = 0; i < 3; i++) {
+    const yearBlank = state.sales.produce[i] === "" && state.sales.food[i] === "" && state.sales.local[i] === "";
+    if (yearBlank) {
+      blankYearCount++;
+      els.pProduceVals[i].innerText = "—";
+      els.pFoodVals[i].innerText = "—";
+      els.pLocalVals[i].innerText = "—";
+      els.pLocalPcts[i].innerText = "—";
+      continue;
+    }
     const pVal = state.sales.produce[i] || 0;
     const fVal = state.sales.food[i] || 0;
     const lVal = state.sales.local[i] || 0;
-    const lPct = fVal > 0 ? Math.round((lVal / fVal) * 100) : 0;
+    const lPct = fVal > 0 ? FSMACalc.formatLocalPct(lVal, fVal) : "0.0";
     
     els.pProduceVals[i].innerText = `$${pVal.toLocaleString()}`;
     els.pFoodVals[i].innerText = `$${fVal.toLocaleString()}`;
     els.pLocalVals[i].innerText = `$${lVal.toLocaleString()}`;
     els.pLocalPcts[i].innerText = `${lPct}%`;
   }
+
+  const ledgerFootnote = document.getElementById('p-ledger-footnote');
+  if (ledgerFootnote) {
+    if (blankYearCount > 0) {
+      const activeYears = 3 - blankYearCount;
+      ledgerFootnote.innerText = `— indicates a year in which the farm was not yet in business. Averages are computed over the ${activeYears} year${activeYears === 1 ? '' : 's'} the farm was in operation, consistent with FDA's rolling-average methodology for farms with fewer than 3 years of sales history.`;
+      ledgerFootnote.classList.remove('hidden');
+    } else {
+      ledgerFootnote.innerText = "";
+      ledgerFootnote.classList.add('hidden');
+    }
+  }
   
-  els.pAvgProduce.innerHTML = `<strong>$${avgProduce.toLocaleString()}</strong>`;
-  els.pAvgFood.innerHTML = `<strong>$${avgFood.toLocaleString()}</strong>`;
-  els.pAvgLocal.innerHTML = `<strong>$${avgLocal.toLocaleString()}</strong>`;
+  els.pAvgProduce.innerHTML = `<strong>${avgProduceDisplay}</strong>`;
+  els.pAvgFood.innerHTML = `<strong>${avgFoodDisplay}</strong>`;
+  els.pAvgLocal.innerHTML = `<strong>${avgLocalDisplay}</strong>`;
   els.pAvgPctLocal.innerHTML = `<strong>${localPct}%</strong>`;
   els.pThresholdProduce.innerText = `$${yearData.produce_threshold.toLocaleString()}`;
   els.pThresholdFood.innerText = `$${yearData.total_food_threshold.toLocaleString()}`;
@@ -843,22 +942,25 @@ function calculateProjection() {
   
   if (!pProjInput || !fProjInput || !lProjInput) return;
   
+  const pProjRaw = rawVal(pProjInput);
+  const fProjRaw = rawVal(fProjInput);
+  const lProjRaw = rawVal(lProjInput);
   const pProj = parseNum(pProjInput);
   const fProj = parseNum(fProjInput);
   const lProj = parseNum(lProjInput);
   
   // Save to state
   state.projections = {
-    produce: rawVal(pProjInput) !== "" ? pProj : "",
-    food: rawVal(fProjInput) !== "" ? fProj : "",
-    local: rawVal(lProjInput) !== "" ? lProj : ""
+    produce: pProjRaw !== "" ? pProj : "",
+    food: fProjRaw !== "" ? fProj : "",
+    local: lProjRaw !== "" ? lProj : ""
   };
   saveState();
   
   const projStatusBadge = document.getElementById('proj-status-badge');
   const projStatusExplanation = document.getElementById('proj-status-explanation');
   
-  const hasInputs = rawVal(pProjInput) !== "" || rawVal(fProjInput) !== "" || rawVal(lProjInput) !== "";
+  const hasInputs = pProjRaw !== "" || fProjRaw !== "" || lProjRaw !== "";
   
   if (!hasInputs) {
     projStatusBadge.innerText = "Enter Projections";
@@ -866,24 +968,29 @@ function calculateProjection() {
     projStatusExplanation.innerText = "Enter projected sales to calculate your estimated status for next year.";
     return;
   }
+
+  // Validate Step 2 historical years (Year 2 & Year 3) that feed into next year's average.
+  for (let i = 1; i <= 2; i++) {
+    const histErr = FSMACalc.validateSalesRow(
+      rawVal(els.produceInputs[i]),
+      rawVal(els.foodInputs[i]),
+      rawVal(els.localInputs[i]),
+      yearData.years_used[i]
+    );
+    if (histErr) {
+      projStatusBadge.innerText = "Check Step 2 Entries";
+      projStatusBadge.className = "status-badge status-undetermined";
+      projStatusExplanation.innerText = `⚠️ ${histErr} Fix Step 2 before projecting next year's status.`;
+      return;
+    }
+  }
   
-  // Validations
-  if (pProj < 0 || fProj < 0 || lProj < 0) {
+  // Validate the projected current-year row using the exact same rules.
+  const projErr = FSMACalc.validateSalesRow(pProjRaw, fProjRaw, lProjRaw, state.assessmentYear);
+  if (projErr) {
     projStatusBadge.innerText = "Check Projections";
     projStatusBadge.className = "status-badge status-undetermined";
-    projStatusExplanation.innerHTML = "⚠️ Projected sales values cannot be negative.";
-    return;
-  }
-  if (pProj > fProj) {
-    projStatusBadge.innerText = "Check Projections";
-    projStatusBadge.className = "status-badge status-undetermined";
-    projStatusExplanation.innerHTML = "⚠️ Projected Produce Sales cannot exceed Projected Total Food Sales.";
-    return;
-  }
-  if (lProj > fProj) {
-    projStatusBadge.innerText = "Check Projections";
-    projStatusBadge.className = "status-badge status-undetermined";
-    projStatusExplanation.innerHTML = "⚠️ Projected Local Sales cannot exceed Projected Total Food Sales.";
+    projStatusExplanation.innerText = `⚠️ ${projErr}`;
     return;
   }
   
@@ -902,10 +1009,8 @@ function calculateProjection() {
   // (active-years denominator) AND identical exempt/qualified decision, so the
   // planner can never disagree with the real calculator.
   const calc = FSMACalc.computeExemption(projSales, yearData);
-  const avgProduce = calc.avgProduce;
-  const avgFood = calc.avgFood;
   const localPct = calc.localPctDisplay;
-  let status = calc.status;
+  const status = calc.status;
   let badgeText = "";
   let badgeClass = "";
   let explanationText = "";
@@ -913,21 +1018,15 @@ function calculateProjection() {
   if (status === "exempt") {
     badgeText = "Projected Exempt";
     badgeClass = "status-exempt";
-    explanationText = `Based on projections, your estimated rolling average produce sales ($${avgProduce.toLocaleString()}) remain below the $${yearData.produce_threshold.toLocaleString()} threshold. Your farm would remain <strong>Fully Exempt</strong> next year.`;
+    explanationText = `Based on projections, your estimated rolling average produce sales (${calc.avgProduceDisplay}) do not exceed the $${yearData.produce_threshold.toLocaleString()} threshold. Your farm would remain <strong>Fully Exempt</strong> next year.`;
   } else if (status === "qualified") {
     badgeText = "Projected Qualified Exempt";
     badgeClass = "status-qualified";
-    explanationText = `Based on projections, your estimated rolling average total food sales ($${avgFood.toLocaleString()}) are below the $${yearData.total_food_threshold.toLocaleString()} threshold, and the majority (${localPct}%) would be sold directly to qualified end-users. Your farm would qualify for a <strong>Qualified Exemption</strong> next year.`;
+    explanationText = `Based on projections, your estimated rolling average total food sales (${calc.avgFoodDisplay}) are below the $${yearData.total_food_threshold.toLocaleString()} threshold, and the majority (${localPct}%) would be sold directly to qualified end-users. Your farm would qualify for a <strong>Qualified Exemption</strong> next year.`;
   } else {
     badgeText = "Projected Not Exempt";
     badgeClass = "status-not-exempt";
-    
-    let reason = "";
-    if (avgFood >= yearData.total_food_threshold) {
-      reason = `estimated rolling average food sales ($${avgFood.toLocaleString()}) would meet or exceed the $${yearData.total_food_threshold.toLocaleString()} threshold.`;
-    } else {
-      reason = `estimated qualified end-user sales (${localPct}%) would fall below the required 50% majority.`;
-    }
+    const reason = buildNotExemptReason(calc, yearData, true);
     explanationText = `Based on projections, your farm would be <strong>Not Exempt (Fully Covered)</strong> next year because ${reason}`;
   }
   
@@ -954,7 +1053,13 @@ function resetResults() {
 let modalReturnFocus = null;
 
 function openPreviewModal() {
-  const letterClone = document.getElementById('print-letter').cloneNode(true);
+  const sourceLetter = document.getElementById('print-letter');
+  if (!sourceLetter) return;
+  const letterClone = sourceLetter.cloneNode(true);
+  // Strip the root id as well as descendant ids so #print-letter remains unique
+  // in the DOM and subsequent preview opens always clone the live print letter.
+  letterClone.removeAttribute('id');
+  letterClone.removeAttribute('aria-hidden');
   letterClone.querySelectorAll('[id]').forEach((el) => el.removeAttribute('id'));
   els.modalLetterContent.replaceChildren(letterClone);
   modalReturnFocus = document.activeElement;
@@ -967,6 +1072,7 @@ function openPreviewModal() {
 function closePreviewModal() {
   els.previewModal.classList.add('hidden');
   els.previewModal.setAttribute('aria-hidden', 'true');
+  els.modalLetterContent.replaceChildren();
   document.body.style.overflow = '';
   if (modalReturnFocus && typeof modalReturnFocus.focus === 'function') {
     modalReturnFocus.focus();
@@ -1024,6 +1130,8 @@ function clearSavedData() {
     els.produceInputs[i].value = "";
     els.foodInputs[i].value = "";
     els.localInputs[i].value = "";
+    const hintEl = document.getElementById(`qeu-hint-${i}`);
+    if (hintEl) hintEl.classList.add('hidden');
   }
 
   const pProj = document.getElementById('proj-produce');
@@ -1109,7 +1217,7 @@ function setupEventListeners() {
 
   els.btnModalClose.addEventListener('click', closePreviewModal);
 
-  els.previewModal.addEventListener('keydown', trapModalFocus);
+  document.addEventListener('keydown', trapModalFocus);
   els.previewModal.addEventListener('click', (e) => {
     if (e.target === els.previewModal) closePreviewModal();
   });

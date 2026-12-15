@@ -45,6 +45,26 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Skip link for keyboard and screen-reader navigation */
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 2000;
+  background-color: var(--primary-green-dark);
+  color: #ffffff;
+  padding: 0.65rem 1rem;
+  font-family: var(--font-title);
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-decoration: none;
+  border-radius: 0 0 8px 0;
+}
+
+.skip-link:focus {
+  left: 0;
+}
+
 /* Visible keyboard focus for accessibility */
 a:focus-visible,
 button:focus-visible,
@@ -318,7 +338,14 @@ select:focus-visible,
 .form-group input:focus,
 .form-group select:focus {
   border-color: var(--primary-green);
-  box-shadow: 0 0 0 3px rgba(27, 67, 34, 0.08);
+  box-shadow: 0 0 0 3px rgba(27, 67, 34, 0.12);
+}
+
+.form-group input:focus-visible,
+.form-group select:focus-visible,
+.sales-input-row input:focus-visible {
+  outline: 3px solid var(--primary-green-light);
+  outline-offset: 1px;
 }
 
 .year-static-display {
@@ -384,6 +411,20 @@ select:focus-visible,
   letter-spacing: 0;
 }
 
+.qeu-inline-hint {
+  font-size: 0.72rem;
+  color: var(--primary-green-dark);
+  background-color: var(--bg-sage-light);
+  border-radius: 6px;
+  padding: 0.4rem 0.6rem;
+  margin-top: 0.4rem;
+  line-height: 1.35;
+}
+
+.qeu-inline-hint.hidden {
+  display: none;
+}
+
 .sales-col-year {
   text-align: left;
 }
@@ -442,15 +483,7 @@ select:focus-visible,
 
 .sales-input-row input:focus {
   border-color: var(--primary-green);
-  box-shadow: 0 0 0 3px rgba(27, 67, 34, 0.08);
-}
-
-/* Tooltip helper */
-.help-tooltip {
-  cursor: help;
-  display: inline-block;
-  margin-left: 2px;
-  opacity: 0.7;
+  box-shadow: 0 0 0 3px rgba(27, 67, 34, 0.12);
 }
 
 /* Results & Calculations Column styling */
@@ -710,6 +743,14 @@ select:focus-visible,
   color: var(--primary-green);
   text-decoration: none;
   font-weight: 600;
+}
+
+.footer-privacy-note {
+  max-width: 44rem;
+  margin: 0.35rem auto 0;
+  font-size: 0.72rem;
+  line-height: 1.45;
+  color: var(--text-muted);
 }
 
 .btn-clear-data {
@@ -1002,6 +1043,13 @@ select:focus-visible,
   background-color: #fafafa;
 }
 
+.ledger-footnote {
+  font-size: 0.72rem;
+  font-style: italic;
+  color: #555;
+  margin: -1rem 0 1.5rem;
+}
+
 .math-summary-row td {
   font-weight: 700;
   border-top: 2px solid #555;
@@ -1048,6 +1096,23 @@ select:focus-visible,
   margin: 2rem 0 1.5rem 0;
 }
 
+.supervisor-review-block {
+  margin-top: 0.25rem;
+  padding-top: 0.75rem;
+  border-top: 1px dashed #bbb;
+}
+
+.supervisor-sig-grid {
+  margin: 0.75rem 0 0.6rem 0;
+}
+
+.supervisor-review-note {
+  font-size: 0.68rem;
+  line-height: 1.4;
+  color: #444;
+  margin-bottom: 0.5rem;
+}
+
 .sig-line-box {
   display: flex;
   flex-direction: column;
@@ -1082,11 +1147,8 @@ select:focus-visible,
   font-weight: 700;
 }
 
-/* Custom mobile hidden labels & help text */
+/* Custom mobile hidden labels */
 .mobile-only-label {
-  display: none;
-}
-.mobile-help-text {
   display: none;
 }
 
@@ -1168,15 +1230,12 @@ select:focus-visible,
 /* Phone Responsive Adaptations */
 @media (max-width: 767px) {
   .app-header {
+    position: static;
     padding: 1rem;
   }
   
   .logo-area {
     gap: 0.5rem;
-  }
-  
-  .logo-emoji {
-    font-size: 1.8rem;
   }
   
   .logo-area h1 {
@@ -1267,21 +1326,17 @@ select:focus-visible,
   .sales-input-group .input-wrapper-prefix {
     grid-column: 2;
   }
+
+  .sales-input-group .qeu-inline-hint {
+    grid-column: 1 / -1;
+    margin-top: 0.35rem;
+  }
   
   .mobile-only-label {
     display: block;
     font-size: 0.85rem;
     font-weight: 700;
     color: var(--primary-green-dark);
-  }
-  
-  .mobile-help-text {
-    display: block;
-    font-size: 0.75rem;
-    color: var(--text-muted);
-    margin-top: -0.15rem;
-    margin-bottom: 0.25rem;
-    line-height: 1.35;
   }
   
   .input-wrapper-prefix {
@@ -1328,10 +1383,40 @@ select:focus-visible,
     padding: 1rem 0.5rem;
   }
 
-  /* Prevent the letter preview from being too squished on mobile screens */
-  #print-letter,
+  /* Keep the on-screen letter preview readable on narrow phones without forcing horizontal panning */
   #modal-letter-content {
-    min-width: 650px;
+    min-width: 0;
+    min-height: auto;
+  }
+
+  #modal-letter-content .letter-border {
+    padding: 1.1rem;
+  }
+
+  #modal-letter-content .letter-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+
+  #modal-letter-content .letter-title-box {
+    text-align: left;
+  }
+
+  #modal-letter-content .letter-section-grid,
+  #modal-letter-content .letter-signature-grid {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+
+  #modal-letter-content .letter-col.right-align {
+    text-align: left;
+  }
+
+  #modal-letter-content .ledger-table {
+    display: block;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
   }
 }
 
@@ -1354,9 +1439,13 @@ select:focus-visible,
   font-size: 1.15rem;
   font-weight: 700;
   color: var(--primary-green);
-  outline: none;
   text-align: left;
   transition: background-color 0.2s ease;
+}
+
+.collapse-trigger:focus-visible {
+  outline: 3px solid var(--primary-green-light);
+  outline-offset: -3px;
 }
 
 .collapse-trigger:hover {
@@ -1421,10 +1510,9 @@ select:focus-visible,
   
   #print-letter {
     display: block !important;
-    position: absolute;
-    left: 0;
-    top: 0;
+    position: static;
     width: 100%;
+    max-width: none;
     margin: 0;
     padding: 0;
     min-height: auto !important;
@@ -1459,7 +1547,8 @@ select:focus-visible,
   .declaration-box,
   .letter-disclaimer,
   .exemption-banner,
-  .letter-signature-grid {
+  .letter-signature-grid,
+  .supervisor-review-block {
     break-inside: avoid;
     page-break-inside: avoid;
   }

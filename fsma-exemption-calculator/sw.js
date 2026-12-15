@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fsma-calculator-v15';
+const CACHE_NAME = 'fsma-calculator-v17';
 const NETWORK_TIMEOUT_MS = 4000;
 
 const ASSETS = [
@@ -48,7 +48,7 @@ function isNavigation(request) {
 }
 
 function cacheableResponse(res) {
-  return res && (res.status === 200 || res.type === 'opaque');
+  return res && res.status === 200 && res.type === 'basic';
 }
 
 async function putInCache(request, response) {
@@ -58,13 +58,16 @@ async function putInCache(request, response) {
 }
 
 // Always try the network for thresholds so online users get the latest FDA figures.
-async function networkFirst(request) {
+async function networkFirst(request, event) {
   try {
     const res = await fetch(request);
-    await putInCache(request, res.clone());
+    if (cacheableResponse(res)) {
+      event.waitUntil(putInCache(request, res.clone()));
+    }
     return res;
   } catch {
-    const cached = await caches.match(request);
+    const cache = await caches.open(CACHE_NAME);
+    const cached = await cache.match(request, { ignoreSearch: true });
     if (cached) return cached;
     throw new Error('Network error and no cache match');
   }
@@ -72,55 +75,64 @@ async function networkFirst(request) {
 
 async function matchCached(request) {
   const cache = await caches.open(CACHE_NAME);
-  const direct = await cache.match(request);
+  const direct = await cache.match(request, { ignoreSearch: true });
   if (direct) return direct;
 
-  const url = new URL(request.url);
-  if (url.pathname.includes('user-guide')) {
-    return cache.match('./user-guide/index.html');
+  if (isNavigation(request)) {
+    const url = new URL(request.url);
+    if (url.pathname.includes('user-guide')) {
+      return cache.match('./user-guide/index.html');
+    }
+    return (await cache.match('./index.html')) || (await cache.match('./'));
   }
-  return cache.match('./index.html') || cache.match('./');
+  return null;
 }
 
-// Return cached shell immediately; refresh in the background when online.
-async function staleWhileRevalidate(request) {
-  const cache = await caches.open(CACHE_NAME);
+// Serve the versioned precached app shell atomically (HTML + JS + CSS always
+// match the active CACHE_NAME, preventing mixed-version skew). Updates arrive
+// cleanly via the in-app update prompt + SKIP_WAITING lifecycle.
+async function cacheFirstAppShell(request, event) {
   const cached = await matchCached(request);
+  if (cached) return cached;
 
-  const networkUpdate = fetch(request)
-    .then((res) => {
-      if (cacheableResponse(res)) cache.put(request, res.clone());
-      return res;
-    })
-    .catch(() => null);
-
-  if (cached) {
-    networkUpdate;
-    return cached;
+  const res = await fetch(request);
+  if (cacheableResponse(res)) {
+    event.waitUntil(putInCache(request, res.clone()));
   }
-
-  const res = await networkUpdate;
-  if (res) return res;
-
-  const fallback = await matchCached(request);
-  if (fallback) return fallback;
-  throw new Error('No cached navigation response');
+  return res;
 }
 
-// Try the network briefly, then fall back to cache on slow rural connections.
-async function networkFirstWithTimeout(request, timeoutMs) {
+// For non-precached same-origin assets (e.g. latin-ext fonts or the PDF guide):
+// try the network briefly, fall back to cache on slow rural connections, and
+// reuse the single in-flight fetch if neither completes before timeout.
+async function networkFirstWithTimeout(request, timeoutMs, event) {
   const cache = await caches.open(CACHE_NAME);
+  const fetchPromise = fetch(request).then((res) => {
+    if (cacheableResponse(res)) {
+      event.waitUntil(putInCache(request, res.clone()));
+    }
+    return res;
+  });
+
+  let timerId;
+  const timeoutPromise = new Promise((_, reject) => {
+    timerId = setTimeout(() => reject(new Error('timeout')), timeoutMs);
+  });
+
   try {
-    const res = await Promise.race([
-      fetch(request),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), timeoutMs))
-    ]);
-    await putInCache(request, res.clone());
+    const res = await Promise.race([fetchPromise, timeoutPromise]);
+    clearTimeout(timerId);
     return res;
   } catch {
-    const cached = await cache.match(request);
-    if (cached) return cached;
-    return fetch(request);
+    clearTimeout(timerId);
+    const cached = await cache.match(request, { ignoreSearch: true });
+    if (cached) {
+      // Keep the SW alive so the in-flight request can still populate cache.
+      event.waitUntil(fetchPromise.catch(() => null));
+      return cached;
+    }
+    // No cached copy exists — await the SAME in-flight fetch (no double fetch).
+    return fetchPromise;
   }
 }
 
@@ -163,16 +175,20 @@ self.addEventListener('fetch', (e) => {
 
   const url = new URL(e.request.url);
   if (!isSameOrigin(url)) return;
+  if (url.pathname.startsWith('/_vercel/')) return;
 
   if (isThresholds(url)) {
-    e.respondWith(networkFirst(e.request));
+    e.respondWith(networkFirst(e.request, e));
     return;
   }
 
-  if (isNavigation(e.request)) {
-    e.respondWith(staleWhileRevalidate(e.request));
-    return;
-  }
-
-  e.respondWith(networkFirstWithTimeout(e.request, NETWORK_TIMEOUT_MS));
+  // Precached shell & navigations are served atomically from CACHE_NAME to
+  // guarantee HTML/JS/CSS version parity; other assets use timeout-bounded network-first.
+  e.respondWith(
+    matchCached(e.request).then((cached) => {
+      if (cached) return cached;
+      if (isNavigation(e.request)) return cacheFirstAppShell(e.request, e);
+      return networkFirstWithTimeout(e.request, NETWORK_TIMEOUT_MS, e);
+    })
+  );
 });

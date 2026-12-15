@@ -196,10 +196,15 @@
       break-inside: avoid;
     }
     figure img {
-      width: 100%;
+      width: auto;
+      max-width: 100%;
+      /* Cap height so tall app screenshots always fit on one printed page
+         instead of overflowing and creating blank pages. */
+      max-height: 6.2in;
       border: 1px solid #dde5de;
       border-radius: 6px;
       display: block;
+      margin: 0 auto;
     }
     figcaption {
       font-size: 8.5pt;
@@ -431,22 +436,66 @@
   </tr>
   <tr>
     <td><strong>Total Food Sales</strong></td>
-    <td>Everything people or animals eat: produce, meat, dairy, eggs, grain, hay, livestock feed</td>
+    <td>Everything people or animals eat: produce, meat, dairy, eggs, grain, hay, livestock feed, live animals sold for food</td>
     <td>Timber, wool, ornamental plants, non-food items</td>
   </tr>
   <tr>
     <td><strong>Qualified End-User Sales</strong></td>
-    <td>Sales directly to consumers (farmstand, CSA, markets, online); sales to restaurants or stores in-state or within 275 miles</td>
-    <td>Wholesale to distributors, out-of-area buyers beyond 275 miles</td>
+    <td>Sales directly to consumers (farmstand, CSA, markets, online — no distance limit); sales to restaurants or retail stores in your state or within 275 miles</td>
+    <td>Wholesale to distributors; restaurants/stores that are out of state <em>and</em> beyond 275 miles</td>
   </tr>
 </table>
+
+<div class="callout">
+  <strong>Common mix-up:</strong> Qualified End-User Sales is a slice of your <strong>Total Food Sales</strong> column — not your Produce Sales column. When the app checks whether the majority of your sales are local, it compares this figure against total food sales.
+</div>
+
+<h3>Determining a Qualified End User (QEU)</h3>
+<p>Not every local sale counts as a QEU sale, and not every out-of-state sale is disqualified. The FDA's definitions (21 CFR § 112.3; "restaurant" and "retail food establishment" defined in § 1.227) come down to <em>who the buyer is</em> and <em>what they do with the food</em>, not just distance:</p>
+
+<table>
+  <tr>
+    <th style="width: 34%;">Buyer</th>
+    <th>Counts as a QEU?</th>
+  </tr>
+  <tr>
+    <td><strong>A consumer, anywhere</strong></td>
+    <td>Yes, always. Direct-to-consumer sales (CSA, farmstand, farmers' market, online) have no mileage limit — a customer in another state still counts.</td>
+  </tr>
+  <tr>
+    <td><strong>Restaurant, cafe, caterer, cafeteria, care-facility kitchen</strong></td>
+    <td>Yes, but only if in your state (or on the same Indian reservation) or within 275 miles of your farm.</td>
+  </tr>
+  <tr>
+    <td><strong>Retail store</strong></td>
+    <td>Only if in your state (or on the same Indian reservation) or within 275 miles, <em>and</em> selling directly to consumers is its primary function — its sales to consumers must exceed its sales to everyone else combined. A business itself is never a "consumer."</td>
+  </tr>
+  <tr>
+    <td><strong>Another farm or farm-operated business</strong></td>
+    <td>Only if in your state (or on the same Indian reservation) or within 275 miles, <em>and</em> that buyer's own primary function is direct-to-consumer sales (its own CSA, stand, or market) — not if it wholesales or distributes what it buys from you.</td>
+  </tr>
+  <tr>
+    <td><strong>Distributor</strong></td>
+    <td>No, never — even if the distributor's own customers are retail stores. A business whose primary function is selling to other businesses doesn't qualify, no matter who its customers are downstream.</td>
+  </tr>
+</table>
+
+<div class="callout">
+  <strong>Two examples worth knowing:</strong>
+  <ul style="margin-top: 0.3rem; margin-bottom: 0;">
+    <li>A produce processor that turns your crop into a product sold exclusively to wholesalers and retailers is <strong>not</strong> a QEU. But if that same processor's primary business is running its own retail store, it <strong>is</strong> one.</li>
+    <li>Some retail stores also run their own distribution side-business. The whole establishment counts as a QEU only if direct-to-consumer retail is still its primary function (and it's in your state or within 275 miles) — if wholesale distribution is actually primary, none of your sales to them count, regardless of the storefront.</li>
+  </ul>
+</div>
+
+<p style="font-size: 9.5pt; color: #5d665f;">Not sure about a specific buyer? Your state produce safety program can help you work through a borderline case — this comes up often with hybrid retail/distribution buyers.</p>
 
 <div class="callout amber">
   <strong>New or partial-year farm?</strong> Enter <strong>0</strong> for a year you were in business but had no sales of that type. Leave a year <strong>blank</strong> only if your farm was not yet in business at all that year. The calculator adjusts the average accordingly — a zero counts in the denominator, a blank does not. This distinction matters for your final number.
 </div>
 
 <figure>
-  <img src="images/guide-02-sales-records.png" alt="The Sales Records table with three years of entries alongside the exemption criteria reference">
+  <img src="images/guide-02-sales-records.png" alt="The Sales Records &amp; Averages card with three years of entries and column-by-column guidance on what each sales figure should include">
   <figcaption>Each column explains what to include and exclude, right where you need it.</figcaption>
 </figure>
 

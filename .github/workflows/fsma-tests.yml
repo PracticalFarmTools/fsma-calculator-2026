@@ -1,0 +1,36 @@
+# Run FSMA Exemption Calculator automated test suites on every push and PR.
+
+name: FSMA Calculator Tests
+
+on:
+  push:
+    paths:
+      - 'fsma-exemption-calculator/**'
+      - '.github/workflows/fsma-tests.yml'
+  pull_request:
+    paths:
+      - 'fsma-exemption-calculator/**'
+      - '.github/workflows/fsma-tests.yml'
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: fsma-exemption-calculator
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Run calculation & helper test suite
+        run: node test_scenarios.js
+
+      - name: Verify FDA threshold snapshot & consistency
+        run: node test_thresholds.js
