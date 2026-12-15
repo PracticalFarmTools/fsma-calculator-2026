@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fsma-calculator-v17';
+const CACHE_NAME = 'fsma-calculator-v18';
 const NETWORK_TIMEOUT_MS = 4000;
 
 const ASSETS = [
@@ -26,6 +26,7 @@ const ASSETS = [
   './fonts/Outfit-700-latin.woff2',
   './fonts/Outfit-800-latin.woff2',
   // Farmer walkthrough — available offline after first install
+  './user-guide/',
   './user-guide/index.html',
   './user-guide/images/guide-01-farm-info.png',
   './user-guide/images/guide-02-sales-records.png',
@@ -51,10 +52,25 @@ function cacheableResponse(res) {
   return res && res.status === 200 && res.type === 'basic';
 }
 
+// Chromium rejects cached responses with `redirected === true` when served to a
+// navigation request (which happens on Vercel cleanUrls when `/index.html`
+// redirects to `/`). Re-wrap redirected responses into a clean Response so
+// cached navigations (including query-string URLs like /?utm=...) never fail.
+async function stripRedirect(res) {
+  if (!res || !res.redirected) return res;
+  const body = await res.arrayBuffer();
+  return new Response(body, {
+    status: res.status,
+    statusText: res.statusText,
+    headers: res.headers
+  });
+}
+
 async function putInCache(request, response) {
   if (!cacheableResponse(response)) return;
+  const clean = await stripRedirect(response);
   const cache = await caches.open(CACHE_NAME);
-  await cache.put(request, response);
+  await cache.put(request, clean);
 }
 
 // Always try the network for thresholds so online users get the latest FDA figures.
@@ -81,9 +97,9 @@ async function matchCached(request) {
   if (isNavigation(request)) {
     const url = new URL(request.url);
     if (url.pathname.includes('user-guide')) {
-      return cache.match('./user-guide/index.html');
+      return (await cache.match('./user-guide/')) || (await cache.match('./user-guide/index.html'));
     }
-    return (await cache.match('./index.html')) || (await cache.match('./'));
+    return (await cache.match('./')) || (await cache.match('./index.html'));
   }
   return null;
 }
@@ -99,7 +115,7 @@ async function cacheFirstAppShell(request, event) {
   if (cacheableResponse(res)) {
     event.waitUntil(putInCache(request, res.clone()));
   }
-  return res;
+  return stripRedirect(res);
 }
 
 // For non-precached same-origin assets (e.g. latin-ext fonts or the PDF guide):
@@ -136,13 +152,21 @@ async function networkFirstWithTimeout(request, timeoutMs, event) {
   }
 }
 
-// Install Event - cache assets. We intentionally do NOT skipWaiting here:
-// the new worker waits until the user accepts the in-app update prompt.
+// Install Event - cache assets cleanly (stripping any cleanUrls redirect flag).
+// We intentionally do NOT skipWaiting here: the new worker waits until the user
+// accepts the in-app update prompt.
 self.addEventListener('install', (e) => {
   e.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
+    caches.open(CACHE_NAME).then(async (cache) => {
       console.log('[Service Worker] Caching files...');
-      return cache.addAll(ASSETS);
+      await Promise.all(
+        ASSETS.map(async (assetUrl) => {
+          const res = await fetch(new Request(assetUrl, { cache: 'reload' }));
+          if (!res.ok) throw new Error(`Failed to precache ${assetUrl}: ${res.status}`);
+          const clean = await stripRedirect(res);
+          await cache.put(assetUrl, clean);
+        })
+      );
     })
   );
 });
@@ -175,7 +199,7 @@ self.addEventListener('fetch', (e) => {
 
   const url = new URL(e.request.url);
   if (!isSameOrigin(url)) return;
-  if (url.pathname.startsWith('/_vercel/')) return;
+  if (url.pathname === '/sw.js' || url.pathname.startsWith('/_vercel/')) return;
 
   if (isThresholds(url)) {
     e.respondWith(networkFirst(e.request, e));
